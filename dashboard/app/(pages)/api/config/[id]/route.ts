@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { corsOptions, deleteItem, putItem } from "@/app/services/api/_db";
 import { ERRORS, HTTP_STATUS_CODES } from "@/app/constants";
 import { revalidatePath } from "next/cache";
+import { PressKitDocumentError, validatePressKitDocument } from "@/app/services/api/press-kit-document";
 
 const collection = "config";
 
@@ -22,11 +23,14 @@ export async function PUT(req: NextRequest, { params }: Params) {
   const { id } = await params;
 
   try {
+    await validatePressKitDocument(req);
     const item = await putItem({ id, req, collection, types, options });
+    revalidatePath("/admin/config");
+    revalidatePath("/");
 
     return Response.json({ data: item }, { ...corsParams, status: HTTP_STATUS_CODES.OK });
   } catch (err: any) {
-    return Response.json({ err: err?.message }, { ...corsParams, status: HTTP_STATUS_CODES.ERROR });
+    return Response.json({ err: err?.message }, { ...corsParams, status: err instanceof PressKitDocumentError ? 400 : HTTP_STATUS_CODES.ERROR });
   }
 }
 

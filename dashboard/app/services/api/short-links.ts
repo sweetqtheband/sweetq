@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { EmailRecord } from "./email/lifecycle";
 import { getTrackedLink } from "./email/tracking";
 import { isTrackableLink } from "./email/preparation";
+import { documentFileUrl } from "@/app/models/documents";
 
 const generatedSlug = /^[es][A-Za-z0-9_-]{16}$/;
 const slug = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
@@ -49,6 +50,7 @@ export type ShortLink = {
 type Collections = {
   links: Collection<ShortLink>;
   aliases: Collection<{ slug: string; target: string }>;
+  documents: Collection<Document>;
   emails: Collection<EmailRecord>;
   events: Collection<Document>;
   emailEvents: Collection<Document>;
@@ -58,6 +60,7 @@ export function shortLinkCollections(db: Db): Collections {
   return {
     links: db.collection<ShortLink>("shortLinks"),
     aliases: db.collection("shortLinkAliases"),
+    documents: db.collection<Document>("documents"),
     emails: db.collection<EmailRecord>("emails"),
     events: db.collection<Document>("shortLinkEvents"),
     emailEvents: db.collection<Document>("emailEvents"),
@@ -145,7 +148,12 @@ async function findStoredLink(c: Collections, value: string) {
   if (!target) return null;
   if (target.startsWith("s")) {
     const link = await c.links.findOne({ slug: target }, { projection: { _id: 0 } });
-    return link ? { ...link, source: "standalone" as const } : null;
+    if (!link) return null;
+    const document = await c.documents.findOne({ shortLinkCode: target }, { projection: { file: 1 } });
+    if (document && (typeof document.file !== "string" || !document.file)) {
+      throw new ShortLinkError("Document file is missing.");
+    }
+    return { ...link, url: document ? documentFileUrl(document.file) : link.url, source: "standalone" as const };
   }
   const email = await c.emails.findOne({ "trackingLinks.shortSlug": target });
   const link = email?.trackingLinks?.find((item) => item.shortSlug === target);
@@ -166,6 +174,9 @@ export async function updateShortLink(c: Collections, raw: unknown) {
   const input = ShortLinkUpdateInput.parse(raw);
   const existing = await findStoredLink(c, input.slug);
   if (!existing) throw new ShortLinkError("Short link not found.");
+  if (input.url !== undefined && await c.documents.findOne({ shortLinkCode: existing.slug }, { projection: { _id: 1 } })) {
+    throw new ShortLinkError("Document destinations are managed from Documents.");
+  }
   if (input.newSlug !== undefined) {
     if (existing.source === "email" && existing.sendStatus !== "sent") {
       throw new ShortLinkError("Only sent email links can be renamed or deleted.");
@@ -214,6 +225,9 @@ export async function updateShortLink(c: Collections, raw: unknown) {
 export async function deleteShortLink(c: Collections, value: string) {
   const link = await findStoredLink(c, value);
   if (!link) throw new ShortLinkError("Short link not found.");
+  if (await c.documents.findOne({ shortLinkCode: link.slug }, { projection: { _id: 1 } })) {
+    throw new ShortLinkError("Document links must be deleted from Documents.");
+  }
   if (link.source === "email" && link.sendStatus !== "sent") {
     throw new ShortLinkError("Only sent email links can be renamed or deleted.");
   }
@@ -255,9 +269,14 @@ export async function listShortLinks(c: Collections, raw: unknown) {
   const selected = all.slice(0, input.limit);
   const aliases = await c.aliases.find({ target: { $in: selected.map((item) => item.slug) } }).toArray();
   const aliasByTarget = new Map(aliases.map((item) => [item.target, item.slug]));
+  const documents = await c.documents.find({ shortLinkCode: { $in: selected.map((item) => item.slug) } }).toArray();
+  const documentsByCode = new Map(documents.map((item) => [item.shortLinkCode, item]));
   const items = selected.map((item) => {
     const publicSlug = aliasByTarget.get(item.slug) ?? item.slug;
-    return { ...item, slug: publicSlug, shortUrl: `${shortLinkBaseUrl()}/s/${publicSlug}` };
+    const document = documentsByCode.get(item.slug);
+    if (document && (typeof document.file !== "string" || !document.file)) throw new ShortLinkError("Document file is missing.");
+    return { ...item, ...(document ? { url: documentFileUrl(document.file) } : {}),
+      slug: publicSlug, shortUrl: `${shortLinkBaseUrl()}/s/${publicSlug}` };
   });
   return { items, has_more: all.length > input.limit, next_cursor: all.length > input.limit ? selected[selected.length - 1].slug : null };
 }
@@ -317,7 +336,7 @@ export async function resolveShortLink(c: Collections, value: string, headers: H
   if (code.startsWith("s")) {
     const link = await c.links.findOne({ slug: code, active: true });
     if (!link) return null;
-    const url = validateDestination(link.url);
+    const url = validateDestination(linkRecord.url);
     await c.events.insertOne({ slug: code, occurredAt, ...clickMetadata(headers) });
     return new URL(url);
   }

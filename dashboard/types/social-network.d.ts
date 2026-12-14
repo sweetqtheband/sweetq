@@ -7,4 +7,5 @@ export type SocialNetwork = {
   link: string;
   published: boolean;
   ordering: number;
+  placement?: "platforms" | "contact" | "both";
 };

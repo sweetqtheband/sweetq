@@ -7,7 +7,7 @@ import type { SizeType } from "@/types/size.d";
 import { Dropdown, Modal, PaginationNav, Stack } from "@carbon/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DndContext, closestCenter } from "@dnd-kit/core";
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { EMPTY_ARRAY, EMPTY_OBJECT, NOOP, NOOP_ASYNC, NOOP_LOADING } from "@/app/constants";
 import ListTableContent from "./table/content";
@@ -83,6 +83,10 @@ function ListTable(props: Readonly<ListTableProps>) {
     setSortedItems(items);
   }
   const { setIsNavigating } = useNavigation();
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor)
+  );
 
   // Memoize computed values
   const tableRows = useMemo(
@@ -302,7 +306,7 @@ function ListTable(props: Readonly<ListTableProps>) {
   return (
     <div className={classes} ref={tableRef} onKeyDown={handleEscapeKey}>
       {canSort ? (
-        <DndContext collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext
             items={sortedItems.map((item) => item.id || item._id)}
             strategy={verticalListSortingStrategy}

@@ -17,6 +17,7 @@ export default async function HeaderComponent(props: Readonly<HeaderComponentPro
       headerMobileImage={config?.headerImageMobile}
       headerVideo={config?.headerVideo}
       headerMobileVideo={config?.headerVideoMobile}
+      hasSpotify={Boolean(config.spotifyId)}
     >
       <SocialNetworksModule {...props} />
       <LogoModule {...props} />

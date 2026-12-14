@@ -10,12 +10,20 @@ export const Types = {
   link: FIELD_TYPES.TEXT,
   ordering: FIELD_TYPES.HIDDEN,
   published: FIELD_TYPES.BOOLEAN,
+  placement: FIELD_TYPES.SELECT,
 };
 
 export const Options = {
   logo: { path: "/imgs/logos" },
   ordering: {
     value: 0,
+  },
+  placement: {
+    options: [
+      { id: "platforms", value: "home.socialPlacement.platforms" },
+      { id: "contact", value: "home.socialPlacement.contact" },
+      { id: "both", value: "home.socialPlacement.both" },
+    ],
   },
 };
 
@@ -27,6 +35,7 @@ const fields = {
     link: "fields.link",
     published: "fields.published",
     ordering: "fields.ordering",
+    placement: "fields.placement",
   },
   types: Types,
   options: Options,

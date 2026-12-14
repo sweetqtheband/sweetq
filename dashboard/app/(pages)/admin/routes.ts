@@ -30,6 +30,14 @@ export const routes: Route[] = [
     text: "gigs",
     path: "/admin/gigs",
   },
+  {
+    text: "news",
+    path: "/admin/news",
+  },
+  {
+    text: "videos",
+    path: "/admin/videos",
+  },
 
   {
     text: "bands",
@@ -57,6 +65,10 @@ export const routes: Route[] = [
       {
         text: "social-networks",
         path: "/admin/social-networks",
+      },
+      {
+        text: "documents",
+        path: "/admin/documents",
       },
       {
         text: "tags",

@@ -1,9 +1,18 @@
 import { cache } from "react";
-import { ObjectId, type Document } from "mongodb";
-import { getCollection } from "@/app/services/api/_db";
+import { ObjectId } from "mongodb";
+import { getCollection, getDb } from "@/app/services/api/_db";
 import { s3File } from "@/app/utils";
+import { legacyVideos, type HomeVideo } from "./video-config";
+import { normalizeGigDate, selectActiveConfig } from "./helpers";
+import { publicContentQuery } from "@/app/services/content-publication";
+import { localizeContent } from "@/app/services/content-localization";
+import { normalizeNewsType } from "@/app/models/news";
+import { youtubeThumbnail } from "./links";
+import { DOCUMENT_PATH, documentFileUrl, validateDocumentName } from "@/app/models/documents";
+import { getDocumentShortLink } from "@/app/services/api/document-short-links";
+import { getS3FileSize } from "@/app/services/api/upload";
 
-export type HomeVideo = { title: string; url: string; cover?: string };
+export type { HomeVideo };
 export type HomeBand = { id: string; name: string; link?: string };
 export type HomeGig = {
   id: string;
@@ -19,6 +28,7 @@ export type HomeGig = {
 };
 export type HomeNews = {
   id: string;
+  type: string;
   title: string;
   subtitle?: string;
   text: string;
@@ -26,9 +36,12 @@ export type HomeNews = {
   link?: string;
   linkType?: string;
   buttonText?: string;
+  showButton: boolean;
 };
-export type HomeSocial = { id: string; name: string; link: string; logo?: string };
+export type HomeSocial = { id: string; name: string; link: string; logo?: string; placement?: string };
 export type HomeConfig = {
+  id?: string;
+  homeVideos?: string;
   logo?: string;
   headerImage?: string;
   headerImageMobile?: string;
@@ -36,8 +49,8 @@ export type HomeConfig = {
   headerVideoMobile?: string;
   spotifyId?: string;
   pressKitUrl?: string;
+  pressKitSize?: number;
   contactEmail?: string;
-  homeVideos?: string;
   description?: Record<string, string>;
   keywords?: Record<string, string>;
   robots?: string;
@@ -46,40 +59,37 @@ export type HomeConfig = {
 const file = (value: unknown, path: string) =>
   typeof value === "string" && value ? s3File(`${path}/${value}`) : undefined;
 
-export function selectActiveConfig(items: Document[], now: Date): Document | undefined {
-  const scheduled = items
-    .filter((item) => {
-      if (!item.from) return false;
-      const date = new Date(item.from);
-      return !Number.isNaN(date.getTime()) && date <= now;
-    })
-    .sort((a, b) => new Date(b.from).getTime() - new Date(a.from).getTime());
-  return scheduled[0] ?? items.find((item) => item.default === true);
-}
-
-export function parseVideos(value: unknown): HomeVideo[] {
-  if (!value) return [];
-  let items: unknown;
-  try {
-    items = typeof value === "string" ? JSON.parse(value) : value;
-  } catch {
-    throw new Error("La configuración homeVideos no contiene JSON válido");
-  }
-  if (!Array.isArray(items)) throw new Error("homeVideos debe ser una lista");
-  return items.map((item, index) => {
-    if (!item || typeof item.title !== "string" || typeof item.url !== "string") {
-      throw new Error(`Vídeo ${index + 1}: se requieren title y url`);
-    }
-    return { title: item.title, url: item.url, cover: item.cover };
-  });
-}
-
 export const getPublicConfig = cache(async (): Promise<HomeConfig> => {
   if (process.env.NEXT_PHASE === "phase-production-build") return {};
   const collection = await getCollection("config");
   const active = selectActiveConfig(await collection.find({}).toArray(), new Date());
   if (!active) throw new Error("No hay una configuración web activa ni una configuración por defecto");
+  let pressKitUrl = active.pressKitDocument === undefined ? active.pressKitUrl : undefined;
+  let pressKitSize: number | undefined;
+  if (active.pressKitDocument) {
+    if (!ObjectId.isValid(active.pressKitDocument)) {
+      console.error("Documento de prensa configurado inválido:", active.pressKitDocument);
+    } else {
+      const document = await (await getCollection("documents")).findOne({ _id: new ObjectId(active.pressKitDocument) });
+      if (document?.file && document.shortLinkCode) {
+        const link = await getDocumentShortLink(await getDb(), document.shortLinkCode);
+        if (link?.active) pressKitUrl = `/s/${link.slug}`;
+        else console.error("El enlace corto del kit de prensa no existe o está desactivado:", active.pressKitDocument);
+      } else if (document?.file) {
+        pressKitUrl = documentFileUrl(document.file);
+      } else console.error("No se encuentra el documento de prensa configurado:", active.pressKitDocument);
+      if (pressKitUrl && document?.file) {
+        try {
+          pressKitSize = await getS3FileSize(`${DOCUMENT_PATH}/${validateDocumentName(document.file)}`);
+        } catch (error) {
+          console.error("No se ha podido obtener el tamaño del kit de prensa:", error);
+        }
+      }
+    }
+  }
   return {
+    id: String(active._id),
+    homeVideos: active.homeVideos,
     logo: file(active.logo, "/imgs/logos"),
     headerImage: file(active.headerImage, "/imgs/header"),
     headerImageMobile: file(active.headerImageMobile, "/imgs/header"),
@@ -88,22 +98,25 @@ export const getPublicConfig = cache(async (): Promise<HomeConfig> => {
     spotifyId: active.spotifyId
       ? `https://open.spotify.com/embed/${active.spotifyId}?utm_source=generator&theme=0`
       : undefined,
-    pressKitUrl: active.pressKitUrl,
+    pressKitUrl,
+    pressKitSize,
     contactEmail: active.contactEmail,
-    homeVideos: active.homeVideos,
     description: active.description,
     keywords: active.keywords,
     robots: active.robots,
   };
 });
 
-export async function getHomeContent() {
-  const [gigsCollection, bandsCollection, citiesCollection, newsCollection, socialCollection] =
-    await Promise.all(["gigs", "bands", "cities", "news", "social_networks"].map(getCollection));
-  const [gigs, news, socials] = await Promise.all([
+export async function getHomeContent(locale = "es") {
+  const [gigsCollection, bandsCollection, citiesCollection, newsCollection, socialCollection, videosCollection] =
+    await Promise.all(["gigs", "bands", "cities", "news", "social_networks", "videos"].map(getCollection));
+  const config = await getPublicConfig();
+  const now = new Date();
+  const [gigs, news, socials, videos] = await Promise.all([
     gigsCollection.find({ published: { $ne: false }, status: { $ne: "unpublished" } }).toArray(),
-    newsCollection.find({ published: { $ne: false } }).toArray(),
+    newsCollection.find(publicContentQuery(now)).sort({ publishAt: -1, _id: -1 }).toArray(),
     socialCollection.find({ published: true }).sort({ ordering: 1, _id: 1 }).toArray(),
+    videosCollection.find(publicContentQuery(now)).sort({ ordering: 1, _id: 1 }).toArray(),
   ]);
   const bandIds = [...new Set(gigs.flatMap((gig) => Array.isArray(gig.bands) ? gig.bands.map(String) : []))]
     .filter(ObjectId.isValid)
@@ -115,12 +128,31 @@ export async function getHomeContent() {
   ]);
   const bandById = new Map(bands.map((band) => [String(band._id), band]));
   const cityById = new Map(cities.map((city) => [String(city.id), city]));
+  let legacy: ReturnType<typeof legacyVideos> = [];
+  if (config.id && config.homeVideos) {
+    const migrations = await getCollection("home_migrations");
+    const migrated = await migrations.findOne({ key: `home-videos-${config.id}` });
+    if (!migrated) {
+      const managed = await videosCollection.find({ homeLegacyKey: { $exists: true } }, { projection: { homeLegacyKey: 1 } }).toArray();
+      legacy = legacyVideos(config.homeVideos, config.id, new Set(managed.map((item) => String(item.homeLegacyKey))));
+    }
+  }
 
   return {
+    videos: [
+      ...legacy,
+      ...videos.map((item) => ({
+        ordering: typeof item.ordering === "number" ? item.ordering : 0,
+        video: { title: localizeContent(item.title, locale), url: file(item.video, "/video/home") || item.url,
+          source: item.video ? "file" : "youtube",
+          cover: file(item.image, "/imgs/videos") || item.coverUrl || youtubeThumbnail(item.url) } satisfies HomeVideo,
+      })),
+    ].sort((a, b) => a.ordering - b.ordering).map(({ video }) => video),
     gigs: gigs.map((gig): HomeGig => ({
       id: String(gig._id),
-      date: String(gig.date),
-      city: cityById.get(String(gig.city))?.name?.es ?? (typeof gig.city === "string" && !/^\d+$/.test(gig.city) ? gig.city : undefined),
+      date: normalizeGigDate(gig.date),
+      city: gig.cityDisplay || cityById.get(String(gig.city))?.name?.[locale] || cityById.get(String(gig.city))?.name?.es
+        || (typeof gig.city === "string" && !/^\d+$/.test(gig.city) ? gig.city : undefined),
       title: gig.title,
       venue: gig.venue,
       hour: gig.hour,
@@ -134,19 +166,22 @@ export async function getHomeContent() {
     })),
     news: news.map((item): HomeNews => ({
       id: String(item._id),
-      title: item.title,
-      subtitle: item.subtitle,
-      text: item.text,
+      type: normalizeNewsType(item.type),
+      title: localizeContent(item.title, locale),
+      subtitle: localizeContent(item.subtitle, locale),
+      text: localizeContent(item.text, locale),
       image: file(item.image, "/imgs/news"),
       link: item.link || item.youtubeHref || item.spotifyHref || item.href,
       linkType: item.linkType || (item.youtubeHref ? "youtube" : item.spotifyHref ? "spotify" : "link"),
-      buttonText: item.buttonText || (typeof item.button === "string" ? item.button : undefined),
+      buttonText: localizeContent(item.buttonText || (typeof item.button === "string" ? item.button : undefined), locale),
+      showButton: item.button === true || (typeof item.button === "string" && item.button !== "false" && item.button !== ""),
     })),
     socials: socials.map((item): HomeSocial => ({
       id: String(item._id),
       name: item.name,
       link: item.link,
       logo: file(item.logo, "/imgs/logos"),
+      placement: item.placement,
     })),
   };
 }

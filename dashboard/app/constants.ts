@@ -100,6 +100,7 @@ export const FIELD_TYPES: Record<string, FieldTypesType> = {
   TEXTAREA: "textarea",
   UPLOADER: "uploader",
   VIDEO_UPLOADER: "videoUploader",
+  DOCUMENT_UPLOADER: "documentUploader",
   VIDEO: "video",
 };
 

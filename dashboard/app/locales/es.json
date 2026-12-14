@@ -21,7 +21,9 @@
     "hidePassword": "Ocultar contraseña",
     "login": "Entrar",
     "preview": "Vista previa",
+    "publishNow": "Publicar ahora",
     "save": "Guardar",
+    "saveError": "No se ha podido guardar",
     "search": "Buscar",
     "selectAll": "Seleccionar todo",
     "selectAllShort": "Sel. todo",
@@ -35,6 +37,19 @@
     "unselectAllShort": "Desel.",
     "upload": "Subir",
     "sync": "Sincronizar"
+  },
+  "documents": {
+    "inUse": "No se pueden eliminar documentos seleccionados en una configuración",
+    "deleteError": "No se han podido eliminar los documentos",
+    "invalidSlug": "El identificador del enlace no es válido o está reservado.",
+    "slugTaken": "El identificador del enlace ya está en uso.",
+    "linkMissing": "No se encuentra el enlace corto del documento.",
+    "allocationFailed": "No se ha podido generar un identificador disponible.",
+    "linkChanged": "El identificador ya está en uso o el enlace ha cambiado.",
+    "invalidFileName": "El nombre del archivo no es válido.",
+    "fileNameInUse": "Ya existe otro documento o archivo en S3 con ese nombre.",
+    "fileReplacedSaveFailed": "El archivo se ha reemplazado, pero no se han podido guardar los demás cambios. Revisa el documento antes de reintentar.",
+    "saveError": "No se ha podido guardar el documento."
   },
   "charts": {
     "answering": "Responden",
@@ -109,9 +124,11 @@
     "button": "Botón",
     "buttonText": "Texto del botón",
     "city": "Ciudad",
+    "cityDisplay": "Ciudad mostrada en la web (opcional)",
     "color": "Color",
     "country": "País",
     "cover": "Portada",
+    "coverUrl": "URL de la portada existente",
     "date": "Fecha",
     "default": "Predeterminado",
     "description": "Descripción",
@@ -125,6 +142,7 @@
     "headerVideo": "Vídeo de cabecera",
     "headerVideoMobile": "Vídeo de cabecera móvil",
     "hour": "Hora",
+    "homeVideoFile": "Vídeo MP4 (tiene prioridad sobre YouTube)",
     "image": "Imagen",
     "keywords": "Palabras clave",
     "layout": "Plantilla",
@@ -140,7 +158,9 @@
     "pendingMessages": "Mensajes pendientes",
     "profile": "Tipo de usuario",
     "published": "Publicado",
+    "publishAt": "Fecha y hora de publicación",
     "robots": "Robots",
+    "scheduled": "Programado",
     "shortName": "Nombre corto",
     "slug": "Slug",
     "social": {
@@ -152,6 +172,16 @@
       "youtube": "YouTube"
     },
     "spotifyId": "ID de Spotify",
+    "homeVideos": "Vídeos de la home (JSON)",
+    "pressKitUrl": "URL del kit de prensa",
+    "pressKitDocument": "Documento del kit de prensa",
+    "noDocument": "Ningún documento",
+    "legacyPressKit": "Enlace anterior",
+    "documentFile": "Archivo PDF o ZIP",
+    "documentSlug": "Identificador del enlace corto (vacío para generarlo; cambiarlo rompe el enlace anterior)",
+    "documentShortUrl": "Enlace corto",
+    "contactEmail": "Correo de contacto",
+    "placement": "Ubicación en la home",
     "state": "Provincia",
     "status": "Estado",
     "subtitle": "Subtítulo",
@@ -161,9 +191,11 @@
     "treatment": "Tratamiento",
     "type": "Tipo",
     "until": "Hasta",
+    "unpublished": "Despublicado",
     "username": "Nombre de usuario",
     "venue": "Sala",
     "video": "Vídeo",
+    "videoUrl": "URL de YouTube",
     "withoutTags": "Sin etiquetas"
   },
   "filters": {
@@ -177,6 +209,7 @@
   },
   "groups": {
     "header": "Cabecera",
+    "home": "Home",
     "metadata": "Metadatos"
   },
   "imports": {
@@ -211,8 +244,10 @@
   "news": {
     "types": {
       "gig": "Concierto",
+      "contest": "Concurso",
       "news": "Noticia",
-      "release": "Lanzamiento"
+      "release": "Lanzamiento",
+      "video": "Vídeo"
     }
   },
   "pages": {
@@ -270,6 +305,7 @@
     "bands": "Bandas",
     "config": "Configuración",
     "contact": "Contacto",
+    "documents": "Documentos",
     "followers": "Seguidores",
     "following": "Seguidos",
     "gigs": "Conciertos",
@@ -342,6 +378,8 @@
     "slugTakenOrChanged": "El identificador ya está en uso o el enlace ha cambiado. Actualiza y vuelve a intentarlo.",
     "slugChanged": "El enlace ha cambiado. Actualiza y vuelve a intentarlo.",
     "emailNotSent": "Solo se pueden cambiar o eliminar identificadores de correos confirmados como enviados.",
+    "documentDestination": "El destino de este enlace se gestiona desde Documentos.",
+    "documentDelete": "El enlace debe eliminarse desde Documentos.",
     "delete": "Eliminar enlace",
     "deleteConfirm": "Confirmar eliminación",
     "deleteWarning": "Esta acción es irreversible: el enlace dejará de funcionar y se eliminarán sus estadísticas del acortador, también si se incluyó en un correo.",
@@ -431,14 +469,36 @@
     "user": "Usuario"
   },
   "home": {
+    "close": "Cerrar",
+    "contact": "Contacto",
+    "socialPlacement": {
+      "platforms": "Cabecera",
+      "contact": "Pie de página",
+      "both": "Ambos"
+    },
     "logo": {
       "title": "Sweet Q"
     },
     "gigs": {
-      "title": "Conciertos"
+      "title": "Conciertos",
+      "next": "Próximos",
+      "past": "Pasados",
+      "show": "Ver todos",
+      "hide": "Ocultar",
+      "empty": "Pronto anunciaremos nuevas fechas. ¡Permanece atento!",
+      "map": "Ver en Google Maps",
+      "free": "Evento gratuito",
+      "tickets": "Entradas",
+      "more": "+ info"
     },
     "videos": {
-      "title": "Vídeos"
+      "title": "Vídeos",
+      "watch": "Ver vídeo"
+    },
+    "pressKit": {
+      "title": "Kit de prensa",
+      "text": "Aquí puedes descargar nuestro kit de prensa.",
+      "download": "Descargar kit de prensa"
     }
   }
 }

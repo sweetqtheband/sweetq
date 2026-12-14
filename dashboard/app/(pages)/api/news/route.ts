@@ -3,8 +3,9 @@ import { NextRequest } from "next/server";
 import { corsOptions, getList, postItem } from "@/app/services/api/_db";
 import { revalidatePath } from "next/cache";
 import { ERRORS, HTTP_STATUS_CODES } from "@/app/constants";
+import { validateNews } from "@/app/models/news";
 const collection = "news";
-const idx = "title";
+const idx = "title.es";
 
 export async function OPTIONS(req: NextRequest) {
   const [message, params] = corsOptions(req);
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest) {
       req,
       collection,
       idx,
+      searchFields: ["title.es", "title.en", "title"],
     }),
     corsParams
   );
@@ -34,7 +36,7 @@ export async function POST(req: NextRequest) {
     return new Response(message, corsParams);
   }
   try {
-    const item = await postItem({ req, collection, types, options });
+    const item = await postItem({ req, collection, types, options, validate: validateNews });
     revalidatePath(`/admin/${collection}`);
 
     return Response.json({ data: item }, { ...corsParams, status: HTTP_STATUS_CODES.OK });

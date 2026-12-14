@@ -1,3 +1,6 @@
+import { parseVideos } from "@/app/(pages)/home/video-config";
+import { ObjectId } from "mongodb";
+
 type Model = {
   _id: string;
   name: string;
@@ -15,6 +18,7 @@ type Model = {
   spotifyId?: string;
   homeVideos?: string;
   pressKitUrl?: string;
+  pressKitDocument?: string | null;
   contactEmail?: string;
 };
 export const Model = (data: any): Model => {
@@ -78,8 +82,17 @@ export const Model = (data: any): Model => {
     obj.spotifyId = String(data.spotifyId);
   }
 
-  if (data.homeVideos) obj.homeVideos = String(data.homeVideos);
+  if (data.homeVideos) {
+    parseVideos(data.homeVideos);
+    obj.homeVideos = String(data.homeVideos);
+  }
   if (data.pressKitUrl) obj.pressKitUrl = String(data.pressKitUrl);
+  if (data.pressKitDocument === "none" || data.pressKitDocument === null) {
+    obj.pressKitDocument = null;
+  } else if (data.pressKitDocument && data.pressKitDocument !== "legacy") {
+    if (!ObjectId.isValid(String(data.pressKitDocument))) throw new Error("Documento de prensa inválido");
+    obj.pressKitDocument = String(data.pressKitDocument);
+  }
   if (data.contactEmail) obj.contactEmail = String(data.contactEmail);
 
   return obj;

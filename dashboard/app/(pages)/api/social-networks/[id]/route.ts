@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { corsOptions, deleteItem, putItem } from "@/app/services/api/_db";
 import { ERRORS, HTTP_STATUS_CODES } from "@/app/constants";
 import { revalidatePath } from "next/cache";
+import { validateSocialLogo } from "@/app/models/socialNetworks";
 
 const collection = "social_networks";
 
@@ -22,7 +23,9 @@ export async function PUT(req: NextRequest, { params }: Params) {
   const { id } = await params;
 
   try {
-    const item = await putItem({ id, req, collection, types, options });
+    const item = await putItem({ id, req, collection, types, options, validate: validateSocialLogo, removeUploadedFiles: false });
+    revalidatePath("/admin/social-networks");
+    revalidatePath("/");
 
     return Response.json({ data: item }, { ...corsParams, status: HTTP_STATUS_CODES.OK });
   } catch (err: any) {
@@ -40,8 +43,9 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   const { id } = await params;
 
   try {
-    const item = await deleteItem({ id, req, collection, types, options });
-    revalidatePath(`/admin/${collection}`);
+    const item = await deleteItem({ id, req, collection });
+    revalidatePath("/admin/social-networks");
+    revalidatePath("/");
 
     return Response.json({ data: item }, { ...corsParams, status: HTTP_STATUS_CODES.OK });
   } catch (err: any) {

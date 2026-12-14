@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { corsOptions, getList, postItem } from "@/app/services/api/_db";
 import { revalidatePath } from "next/cache";
 import { ERRORS, HTTP_STATUS_CODES } from "@/app/constants";
+import { validateSocialLogo } from "@/app/models/socialNetworks";
 
 const collection = "social_networks";
 const idx = "ordering";
@@ -32,8 +33,9 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const item = await postItem({ req, collection, types, options });
-    revalidatePath(`/admin/${collection}`);
+    const item = await postItem({ req, collection, types, options, validate: validateSocialLogo });
+    revalidatePath("/admin/social-networks");
+    revalidatePath("/");
 
     return Response.json({ data: item }, { ...corsParams, status: HTTP_STATUS_CODES.OK });
   } catch (err: Error | any) {

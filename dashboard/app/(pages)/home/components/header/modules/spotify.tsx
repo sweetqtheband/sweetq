@@ -2,9 +2,11 @@ import { HeaderComponentProps } from "@/app/(pages)/home/interfaces";
 
 export default async function SpotifyModule(props: Readonly<HeaderComponentProps>) {
   const { config } = props;
+  if (!config.spotifyId) return null;
   return (
     <div className="sq-spotify-wrapper">
       <iframe
+        title="Spotify"
         width="100%"
         allowFullScreen
         allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"

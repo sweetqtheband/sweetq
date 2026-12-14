@@ -15,7 +15,7 @@ export async function load(url, context, nextLoad) {
   if (url === imageModule) {
     return {
       format: "module",
-      source: 'import React from "react"; export default function Image({ src, alt }) { return React.createElement("img", { src, alt }); }',
+      source: 'import React from "react"; export default function Image({ src, alt, className, onClick, width, height }) { return React.createElement("img", { src, alt, className, onClick, width, height }); }',
       shortCircuit: true,
     };
   }

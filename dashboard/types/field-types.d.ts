@@ -37,6 +37,7 @@ export enum FieldTypes {
   uploader = "uploader",
   video = "video",
   videoUploader = "videoUploader",
+  documentUploader = "documentUploader",
 }
 
 export type FieldTypesType = keyof typeof FieldTypes;

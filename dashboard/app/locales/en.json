@@ -21,7 +21,9 @@
     "hidePassword": "Hide password",
     "login": "Login",
     "preview": "Preview",
+    "publishNow": "Publish now",
     "save": "Save",
+    "saveError": "Could not save",
     "search": "Search",
     "selectAll": "Select all",
     "selectAllShort": "Sel. all",
@@ -35,6 +37,19 @@
     "unselectAllShort": "Unsel.",
     "upload": "Upload",
     "sync": "Sync"
+  },
+  "documents": {
+    "inUse": "Documents selected in a configuration cannot be deleted",
+    "deleteError": "Could not delete the documents",
+    "invalidSlug": "The link identifier is invalid or reserved.",
+    "slugTaken": "The link identifier is already in use.",
+    "linkMissing": "The document's short link was not found.",
+    "allocationFailed": "Could not generate an available identifier.",
+    "linkChanged": "The identifier is already in use or the link has changed.",
+    "invalidFileName": "The file name is invalid.",
+    "fileNameInUse": "Another document or S3 file already uses that name.",
+    "fileReplacedSaveFailed": "The file was replaced, but the other changes could not be saved. Check the document before retrying.",
+    "saveError": "Could not save the document."
   },
   "charts": {
     "answering": "Answering",
@@ -109,9 +124,11 @@
     "button": "Button",
     "buttonText": "Button text",
     "city": "City",
+    "cityDisplay": "City displayed on the website (optional)",
     "color": "Color",
     "country": "Country",
     "cover": "Cover",
+    "coverUrl": "Existing cover URL",
     "date": "Date",
     "default": "Default",
     "description": "Description",
@@ -125,6 +142,7 @@
     "headerVideo": "Header video",
     "headerVideoMobile": "Header mobile video",
     "hour": "Hour",
+    "homeVideoFile": "MP4 video (takes priority over YouTube)",
     "image": "Image",
     "keywords": "Keywords",
     "layout": "Layout",
@@ -140,7 +158,9 @@
     "pendingMessages": "Pending messages",
     "profile": "Profile",
     "published": "Published",
+    "publishAt": "Publication date and time",
     "robots": "Robots",
+    "scheduled": "Scheduled",
     "shortName": "Short name",
     "slug": "Slug",
     "social": {
@@ -152,6 +172,16 @@
       "youtube": "YouTube"
     },
     "spotifyId": "Spotify ID",
+    "homeVideos": "Home videos (JSON)",
+    "pressKitUrl": "Press kit URL",
+    "pressKitDocument": "Press kit document",
+    "noDocument": "No document",
+    "legacyPressKit": "Previous link",
+    "documentFile": "PDF or ZIP file",
+    "documentSlug": "Short link identifier (leave empty to generate; changing it breaks the previous link)",
+    "documentShortUrl": "Short link",
+    "contactEmail": "Contact email",
+    "placement": "Location on the home page",
     "state": "State",
     "status": "Status",
     "subtitle": "Subtitle",
@@ -161,9 +191,11 @@
     "treatment": "Treatment",
     "type": "Type",
     "until": "Until",
+    "unpublished": "Unpublished",
     "username": "Username",
     "venue": "Venue",
     "video": "Video",
+    "videoUrl": "YouTube URL",
     "withoutTags": "Without tags"
   },
   "filters": {
@@ -177,6 +209,7 @@
   },
   "groups": {
     "header": "Header",
+    "home": "Home",
     "metadata": "Metadata"
   },
   "imports": {
@@ -211,8 +244,10 @@
   "news": {
     "types": {
       "gig": "Gig",
+      "contest": "Contest",
       "news": "News",
-      "release": "Release"
+      "release": "Release",
+      "video": "Video"
     }
   },
   "pages": {
@@ -270,6 +305,7 @@
     "bands": "Bands",
     "config": "Configuration",
     "contact": "Contact",
+    "documents": "Documents",
     "followers": "Followers",
     "following": "Following",
     "gigs": "Gigs",
@@ -342,6 +378,8 @@
     "slugTakenOrChanged": "The identifier is in use or the link has changed. Refresh and try again.",
     "slugChanged": "The link has changed. Refresh and try again.",
     "emailNotSent": "Only links in confirmed sent emails can be renamed or deleted.",
+    "documentDestination": "This link's destination is managed from Documents.",
+    "documentDelete": "This link must be deleted from Documents.",
     "delete": "Delete link",
     "deleteConfirm": "Confirm deletion",
     "deleteWarning": "This cannot be undone: the link will stop working and its shortener statistics will be deleted, including for links in emails.",
@@ -432,14 +470,36 @@
     "user": "User"
   },
   "home": {
+    "close": "Close",
+    "contact": "Contact",
+    "socialPlacement": {
+      "platforms": "Header",
+      "contact": "Footer",
+      "both": "Both"
+    },
     "logo": {
       "title": "Sweet Q"
     },
     "gigs": {
-      "title": "Gigs"
+      "title": "Gigs",
+      "next": "Upcoming",
+      "past": "Past",
+      "show": "Show",
+      "hide": "Hide",
+      "empty": "New dates will be announced soon. Stay tuned!",
+      "map": "View on Google Maps",
+      "free": "Free event",
+      "tickets": "Tickets",
+      "more": "+ info"
     },
     "videos": {
-      "title": "Videos"
+      "title": "Videos",
+      "watch": "Watch video"
+    },
+    "pressKit": {
+      "title": "Press kit",
+      "text": "Download our press kit here.",
+      "download": "Download press kit"
     }
   }
 }

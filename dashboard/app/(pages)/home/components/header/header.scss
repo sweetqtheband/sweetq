@@ -1,9 +1,7 @@
 @use "@scss/mixins" as *;
 
-:root {
+.sq-home {
   --header-bg-color: var(--bg-primary-color);
-  --desktop-max-height: 84vh;
-  --2k-max-height: 70vh;
   --header-bg-max-height: 768px;
   --header-bg-min-height: 500px;
   --social-icons-width: 100px;
@@ -13,137 +11,122 @@
   --spotify-min-width: 415px;
   --spotify-height: 80px;
 
-  @include breakpoint(mobile) {
-    --header-bg-max-height: unset;
-  }
-}
-.sq {
-  &-bg {
+  .sq-bg {
     width: 100%;
     height: var(--full-height);
+    max-height: var(--header-bg-max-height);
+    min-height: var(--header-bg-min-height);
+    position: relative;
+    overflow: hidden;
     color: #fff;
+    background-color: var(--header-bg-color);
     background-image: var(--header-background-image);
     background-position: center 10%;
     background-repeat: no-repeat;
     background-size: cover;
-    position: relative;
-    overflow: hidden;
-    max-height: var(--header-bg-max-height);
-    min-height: var(--header-bg-min-height);
 
-    &-video {
-      position: absolute;
-      object-fit: cover;
-      height: 100%;
-      width: 100%;
-      z-index: 0;
-      top: 0;
-      left: 50%;
-      transform: translate(-50%);
-      object-position: center 30%;
-    }
-    &:before {
+    &::before, &::after {
       content: "";
-      display: block;
-      height: 100%;
-      width: 100%;
-      background: alpha(var(--header-bg-color), 0.4);
       position: absolute;
-      top: 0;
-      left: 0;
-      z-index: 1;
+      inset: 0;
+      pointer-events: none;
     }
-
-    &:after {
-      content: "";
-      display: block;
-      height: 100%;
-      width: 100%;
-      background: linear-gradient(
-        0deg,
-        alpha(var(--header-bg-color), 0) 39.81%,
-        alpha(var(--header-bg-color), 0.8) 100%
-      );
-      position: absolute;
-      top: 0;
-      left: 0;
+    &::before { background: alpha(var(--header-bg-color), .4); z-index: 1; }
+    &::after {
+      background: linear-gradient(0deg, alpha(var(--header-bg-color), 0) 39.81%, alpha(var(--header-bg-color), .8) 100%);
       z-index: 2;
     }
   }
-
-  &-platforms-icons {
-    margin-top: 36px;
+  .sq-bg-video {
+    position: absolute;
+    top: 0;
+    left: 50%;
     width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 30%;
+    transform: translateX(-50%);
+  }
+  .sq-platforms-icons {
+    width: 100%;
+    margin-top: 36px;
     flex: 1;
-    .sq-button {
-      margin: 0 10px;
-
-      .sq-logo {
-        background-repeat: no-repeat;
-        background-position: center;
-        height: var(--social-icons-height);
-        width: var(--social-icons-width);
-        transition: background-size 0.1s cubic-bezier(0.4, 0, 1, 1);
-      }
-
-      &:hover {
-        .sq-logo {
-          background-size: contain;
-        }
-      }
-    }
+    .sq-button { margin: 0 10px; }
   }
-
-  &-logo {
-    flex: 8;
+  .sq-social-logo {
+    display: block;
+    width: var(--social-icons-width);
+    height: var(--social-icons-height);
+    object-fit: scale-down;
+  }
+  .sq-platforms-icons .sq-button:hover .sq-social-logo,
+  .sq-platforms-icons .sq-button:focus-visible .sq-social-logo { object-fit: contain; }
+  .sq-logo {
     display: flex;
+    flex: 8;
     align-items: flex-end;
-    &-image {
-      width: var(--logo-width);
-      height: var(--logo-height);
-      margin: 0 auto;
-      background-image: var(--logo-image);
-      background-repeat: no-repeat;
-      background-size: contain;
-      transition: all 0.25s linear;
+  }
+  .sq-header-no-spotify .sq-logo { align-items: center; }
+  .sq-logo-image {
+    width: var(--logo-width);
+    height: var(--logo-height);
+    margin: 0 auto;
+    background-image: var(--logo-image);
+    background-repeat: no-repeat;
+    background-size: contain;
+    background-position: center;
+    transition: all .25s linear;
+    > span:not(.visually-hidden) {
+      display: block;
+      color: #fff;
+      font: 64px/75px "interstate-regular", sans-serif;
+      text-transform: uppercase;
     }
   }
-
-  &-button {
+  .sq-button {
     display: inline-flex;
     align-items: center;
     padding: 6px;
-    box-sizing: border-box;
     border-radius: 3px;
     text-align: center;
-    cursor: pointer;
-    background-color: transparent;
-    text-transform: none;
     text-decoration: none;
-    transition: box-shadow 0.15s ease-out;
+    background: transparent;
   }
-
-  &-spotify-wrapper {
-    min-width: var(--spotify-min-width);
+  .sq-spotify-wrapper {
+    width: min(100%, var(--spotify-min-width));
     flex: 2;
     display: flex;
-    flex-flow: column;
+    flex-direction: column;
     justify-content: flex-end;
     padding-bottom: 42px;
-    iframe {
-      height: var(--spotify-height);
-    }
+    iframe { height: var(--spotify-height); }
   }
 
+  @include breakpoint(mobile) {
+    --header-bg-max-height: unset;
+  }
   @include from(desktop-l) {
-    &-bg {
-      max-height: var(--desktop-max-height);
-    }
+    .sq-bg { max-height: 84vh; }
   }
-
   @include from(2k) {
-    &-bg {
-      max-height: var(--2k-max-height);
-    }
+    .sq-bg { max-height: 70vh; }
+  }
+}
+
+@media (max-width: 660px) {
+  .sq-home {
+    --logo-width: min(400px, 85vw);
+    --logo-height: 60px;
+    .sq-platforms-icons .sq-button { margin: 0; padding: 0; }
+    .sq-logo-image > span:not(.visually-hidden) { font-size: 52px; line-height: 60px; }
+  }
+}
+@media (max-width: 480px) {
+  .sq-home {
+    --logo-width: min(300px, 85vw);
+    --logo-height: 50px;
+    --social-icons-width: 85px;
+    .sq-platforms-icons .sq-button { font-size: 14px; }
+    .sq-logo-image > span:not(.visually-hidden) { font-size: 42px; line-height: 50px; }
   }
 }

@@ -45,7 +45,7 @@ const renderBoolean = ({ field, translations, disabled, formState, onInputHandle
     onInputHandler(field, String(checked));
   };
 
-  const toggled = formState[field] || false;
+  const toggled = formState[field] === true || formState[field] === "true";
 
   return (
     <FormItem key={field}>
@@ -759,6 +759,9 @@ const renderUploader = ({
     case FIELD_TYPES.VIDEO_UPLOADER:
       accepted = ["video/mp4"];
       break;
+    case FIELD_TYPES.DOCUMENT_UPLOADER:
+      accepted = [".pdf", ".zip", "application/pdf", "application/zip"];
+      break;
     default:
       accepted = ["text/html", "application/json", "text/plain", "text/csv"];
       break;
@@ -770,7 +773,7 @@ const renderUploader = ({
       id={field}
       labelText={translations.uploader}
       name={field}
-      multiple={true}
+      multiple={type !== FIELD_TYPES.DOCUMENT_UPLOADER}
       disabled={false}
       onChange={(e) => true}
       onAddFiles={(_, { addedFiles: files }) => onAddFileHandler(field, files)}
@@ -1079,13 +1082,20 @@ const renderDatePicker = (params: Field, withHour: Boolean = false) => {
   const defaultValue = formState[field] || value;
   const onChangeHandler = (dateArray: Date[]) => {
     if (dateArray.length > 0) {
-      const date = dateArray[0].toISOString();
-      onInputHandler(field, date);
+      const date = new Date(dateArray[0]);
+      if (withHour) {
+        const previous = formState[field] || value;
+        const time = previous ? new Date(previous) : null;
+        if (time && !Number.isNaN(time.getTime())) {
+          date.setHours(time.getHours(), time.getMinutes(), 0, 0);
+        }
+      }
+      onInputHandler(field, date.toISOString());
     }
   };
 
   const onDateHourInputHandler = (field: string, dateHourValue: string) => {
-    const date = new Date(formState[field]);
+    const date = formState[field] || value ? new Date(formState[field] || value) : new Date();
     const dateHour = new Date(dateHourValue);
     date.setHours(dateHour.getHours(), dateHour.getMinutes(), 0, 0);
     onInputHandler(field, date.toISOString());
@@ -1102,7 +1112,7 @@ const renderDatePicker = (params: Field, withHour: Boolean = false) => {
       <DatePickerInput
         placeholder="dd/mm/yyyy"
         labelText={translations.fields[field]}
-        id="date-picker-single"
+        id={`${field}-date-picker`}
         size="md"
       />
       {withHour
@@ -1146,7 +1156,7 @@ const renderDateHourPicker = ({
   };
   const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
 
-  const minutes = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
+  const minutes = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
 
   const updateDate = (h: string, m: string) => {
     const date = new Date();
@@ -1268,6 +1278,7 @@ const renderers = {
   [FIELD_TYPES.TEXTAREA]: renderTextArea,
   [FIELD_TYPES.TEXT_MAP]: renderTextMap,
   [FIELD_TYPES.VIDEO_UPLOADER]: renderUploader,
+  [FIELD_TYPES.DOCUMENT_UPLOADER]: renderUploader,
 };
 
 // Main renderer

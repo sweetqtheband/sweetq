@@ -19,8 +19,10 @@ import { messagesSvc } from "./messages";
 import { configSvc } from "./config";
 import { routesSvc } from "./routes";
 import { socialNetworksSvc } from "./socialNetworks";
+import { documentsSvc } from "./documents";
 import { camelCase } from "@/app/utils";
 import { filtersSvc } from "./filters";
+import { videosSvc } from "./videos";
 type FactoryType = {
   [key: string]: (collection: Collection<Document>) => any;
 };
@@ -44,9 +46,11 @@ let factory: FactoryType = {
   states: statesSvc,
   tags: tagsSvc,
   tracks: tracksSvc,
+  videos: videosSvc,
   userProfiles: userProfilesSvc,
   users: usersSvc,
   socialNetworks: socialNetworksSvc,
+  documents: documentsSvc,
 };
 
 export const FactorySvc = (collectionName: string, collection: Collection<Document>) =>

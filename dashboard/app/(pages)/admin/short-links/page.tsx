@@ -12,6 +12,7 @@ const keys = [
   "originNotConfigured", "allocationFailed", "notAuthorized",
   "slug", "slugOptional", "slugHelp", "saveSlug", "slugWarning", "invalidSlug",
   "slugTaken", "slugTakenOrChanged", "slugChanged", "emailNotSent",
+  "documentDestination", "documentDelete",
   "delete", "deleteConfirm", "deleteWarning", "cancel", "deleted",
 ] as const;
 

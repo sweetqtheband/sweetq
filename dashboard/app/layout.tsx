@@ -2,14 +2,20 @@ export const dynamic = "force-dynamic";
 
 import RootView from "./view";
 import { Config } from "./services/config";
-import i18n from "@/app/services/translate";
+import { getPublicConfig } from "./(pages)/home/data";
 import "./reset.scss";
 import "./globals.scss";
 
 export async function generateMetadata() {
-  await i18n.init();
-
-  return await Config.getMetadata(i18n);
+  const config = await getPublicConfig();
+  return {
+    ...Config.faviconMetadata,
+    title: "Sweet Q",
+    description: config.description?.es,
+    keywords: config.keywords?.es,
+    robots: config.robots || "index, follow",
+    alternates: { canonical: process.env.NEXT_PUBLIC_URL },
+  };
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

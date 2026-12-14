@@ -1,38 +1,26 @@
-import DynamicStyles from "@/app/components/css/dynamic-styles";
-import { SocialNetworks } from "@/app/services/socialNetworks";
 import { HeaderComponentProps } from "@/app/(pages)/home/interfaces";
+import { safeUrl } from "../../../links";
+import Image from "next/image";
 
 export default async function SocialNetworksModule(props: Readonly<HeaderComponentProps>) {
-  const socialNetworks = await SocialNetworks.getList();
-
-  const variables: Record<string, string> = {};
-  const classes: Record<string, Record<string, string>> = {};
-
-  socialNetworks.forEach((item: any) => {
-    const name = item.name.toLowerCase().replace(/\s/g, "-");
-    variables[`logo-${name}`] = `url(${item.logo})`;
-    classes[`logo-${name}`] = { "background-image": `var(--logo-${name})` };
-  });
-
   return (
-    <>
-      <DynamicStyles variables={variables} classes={classes} />
       <div className="sq-platforms-icons">
-        {socialNetworks.map((item: any) => {
-          const name = item.name.toLowerCase().replace(/\s/g, "-");
+        {props.socials.map((item) => {
+          const link = safeUrl(item.link);
+          if (!link) return null;
           return (
             <a
-              key={item._id}
+              key={item.id}
               title={item.name}
-              className={`sq-button sq-${name}`}
+              className="sq-button"
               target="_blank"
-              href={item.link}
+              rel="noopener noreferrer"
+              href={link}
             >
-              <span className={`sq-logo logo-${name}`}></span>
+              {item.logo ? <Image unoptimized width={100} height={38} className="sq-social-logo" src={item.logo} alt={item.name} /> : item.name}
             </a>
           );
         })}
       </div>
-    </>
   );
 }

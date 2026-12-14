@@ -1,7 +1,7 @@
 "use client";
 
 import { Panel } from "@/app/components";
-import React, { useEffect, useMemo, useState, useCallback, Fragment } from "react";
+import React, { useEffect, useMemo, useState, useCallback, Fragment, useRef } from "react";
 import { Accordion, AccordionItem, Button, Form, Heading, Section, Stack } from "@carbon/react";
 import { renderField } from "@/app/render";
 import {
@@ -26,6 +26,7 @@ interface ListPanelProps {
   onClose?: (item: any) => Promise<void>;
   onAction?: Function;
   actionLabel?: string;
+  publishNowLabel?: string;
   actionIcon?: string | null;
   checkAction?: Function | null;
   translations?: Record<string, any>;
@@ -47,6 +48,7 @@ function ListPanel({
   onClose = NOOP_CLOSE,
   onAction = NOOP_ACTION,
   actionLabel = "",
+  publishNowLabel = "",
   actionIcon = null,
   checkAction = null,
   translations = EMPTY_OBJECT,
@@ -84,7 +86,7 @@ function ListPanel({
     () =>
       Object.keys(fields.types).reduce((acc: Record<string, any[]>, field: string) => {
         if (
-          [FIELD_TYPES.VIDEO_UPLOADER, FIELD_TYPES.IMAGE_UPLOADER].includes(fields.types[field])
+          [FIELD_TYPES.VIDEO_UPLOADER, FIELD_TYPES.IMAGE_UPLOADER, FIELD_TYPES.DOCUMENT_UPLOADER].includes(fields.types[field])
         ) {
           acc[field] = [];
         }
@@ -132,7 +134,7 @@ function ListPanel({
       initialized[field] = true;
       formData[field] = data[field];
       if (
-        [FIELD_TYPES.VIDEO_UPLOADER, FIELD_TYPES.IMAGE_UPLOADER].includes(fields.types[field]) &&
+        [FIELD_TYPES.VIDEO_UPLOADER, FIELD_TYPES.IMAGE_UPLOADER, FIELD_TYPES.DOCUMENT_UPLOADER].includes(fields.types[field]) &&
         !files[field]?.length && data[field]
       ) {
         initialFiles[field] = [{
@@ -174,6 +176,9 @@ function ListPanel({
   }, [searchState, formState, fields.search, pathname, replace, params]);
 
   const [forceClose, setForceClose] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const savingRef = useRef(false);
 
   // Memoized handlers
   const resetPanel = useCallback(() => {
@@ -217,20 +222,34 @@ function ListPanel({
 
   const onCloseHandler = useCallback(() => {
     setForceClose(false);
+    setSaveError(false);
     resetPanel();
     onClose(null);
   }, [resetPanel, onClose]);
 
-  const onSaveHandler = useCallback(async () => {
+  const onSaveHandler = useCallback(async (publishNow = false) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError(false);
     try {
-      const saved = await onSave(formState, files, ids);
+      const values = publishNow
+        ? { ...formState, published: true, publishAt: new Date().toISOString() }
+        : formState;
+      const saved = await onSave(values, files, ids);
       if (saved) {
         setForceClose(true);
         resetPanel();
         onClose(saved);
+      } else {
+        setSaveError(true);
       }
     } catch (error) {
-      console.log(error);
+      console.error("Error saving form:", error);
+      setSaveError(true);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   }, [onSave, formState, files, ids, resetPanel, onClose]);
 
@@ -297,10 +316,14 @@ function ListPanel({
 
     setFormState((prevFormState: Record<string, any>) => {
       const newFormState = { ...prevFormState };
-      delete newFormState[field];
+      if (fields.types[field] === FIELD_TYPES.DOCUMENT_UPLOADER) {
+        newFormState[field] = "";
+      } else {
+        delete newFormState[field];
+      }
       return newFormState;
     });
-  }, []);
+  }, [fields.types]);
 
   const onInternalStateHandler = useCallback((field: any, value: any) => {
     setInternalState((prevState) => {
@@ -435,11 +458,15 @@ function ListPanel({
                   <Heading>{translations?.panels?.title}</Heading>
                 ) : null}
                 {useFields?.groups ? renderGroups(useFields) : renderFields(useFields)}
+                {saveError && <p role="alert">{translations.saveError || "No se ha podido guardar"}</p>}
               </Stack>
             </Form>
           </Section>
           <footer>
-            <Button onClick={onSaveHandler}>{translations.save}</Button>
+            <Button disabled={saving} onClick={() => onSaveHandler()}>{translations.save}</Button>
+            {publishNowLabel && open !== ACTIONS?.BATCH_EDIT && (
+              <Button disabled={saving} kind="secondary" onClick={() => onSaveHandler(true)}>{publishNowLabel}</Button>
+            )}
           </footer>
         </>
       );
@@ -455,6 +482,9 @@ function ListPanel({
       renderGroups,
       renderFields,
       onSaveHandler,
+      publishNowLabel,
+      saving,
+      saveError,
     ]
   );
 

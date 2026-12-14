@@ -4,6 +4,7 @@ type Model = {
   country: number;
   state: number;
   city: number;
+  cityDisplay?: string;
   title: string;
   venue: string;
   bands: Array<number>;
@@ -30,6 +31,9 @@ export const Model = (data: any): Model => {
 
   if (data.hour) {
     obj.hour = String(data.hour);
+  }
+  if (data.cityDisplay) {
+    obj.cityDisplay = String(data.cityDisplay);
   }
   if (data.map) {
     obj.map = String(data.map);

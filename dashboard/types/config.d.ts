@@ -17,5 +17,6 @@ export type ConfigType = {
   spotifyId?: string;
   homeVideos?: string;
   pressKitUrl?: string;
+  pressKitDocument?: string | null;
   contactEmail?: string;
 };

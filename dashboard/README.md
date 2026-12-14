@@ -1,5 +1,93 @@
 This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
 
+## Home pública
+
+La home usa la configuración activa y las colecciones de conciertos, noticias,
+vídeos y redes de MongoDB. Noticias y vídeos se administran en `/admin/news` y
+`/admin/videos`. Sus campos de texto traducibles usan el selector de idioma de
+Configuración y se guardan como objetos, por ejemplo `{"es":"Título","en":"Title"}`.
+El título, subtítulo, texto y texto del botón de las noticias, y el título de
+los vídeos, admiten traducciones. Los textos antiguos se muestran como español y
+se convierten a este formato al editarlos. Si falta una traducción, la home usa
+el texto disponible; actualmente la home utiliza el idioma español por defecto.
+El botón de noticias usa el estilo de Spotify o YouTube según el tipo de enlace;
+los enlaces generales son azules y las noticias de conciertos muestran su icono.
+
+Las API `/api/news` y `/api/videos` aceptan estos campos en `multipart/form-data`
+como objetos JSON, igual que los campos multilingües de Configuración. El estado
+`published` y la fecha `publishAt` controlan la visibilidad: se necesita fecha
+para publicar y una fecha futura programa la publicación. «Publicar ahora» guarda
+todos los cambios del formulario con la fecha actual. Los vídeos se ordenan por
+`ordering` y las noticias por fecha de publicación descendente.
+
+El kit de prensa se selecciona entre los documentos de `/admin/documents` desde
+Configuración; su botón muestra el tamaño actual del objeto en S3. Si no puede
+consultarse, se muestra el botón sin tamaño y se registra el error. Los enlaces
+antiguos externos tampoco muestran tamaño. `contactEmail` controla el contacto.
+El gestor admite PDF y ZIP
+y los guarda en S3 con el nombre original. Subir otra versión del mismo
+documento con el mismo nombre reemplaza el objeto compartido; si otro documento
+o archivo utiliza ese nombre, la subida se rechaza. Si el nombre cambia o se
+elimina el documento, el objeto anterior no se borra automáticamente. Un
+documento seleccionado en cualquier configuración no puede eliminarse. Las URL antiguas
+siguen funcionando hasta que se selecciona un documento o «Ningún documento».
+Cada documento nuevo obtiene un enlace corto; el identificador puede editarse
+en Documentos y, si se deja vacío, se genera a partir del nombre. Cambiarlo
+invalida la URL anterior, pero conserva las estadísticas. Al reemplazar el
+archivo, el enlace sigue apuntando a la nueva versión. Eliminar el documento
+elimina su enlace y estadísticas. El destino se gestiona desde Documentos,
+no desde el editor del acortador; allí se pueden consultar las estadísticas.
+Los documentos anteriores que aún no tengan enlace lo obtienen al guardarlos.
+Las redes pueden mostrarse en cabecera, pie o ambos. Las configuraciones programadas
+se activan según `from`; si no hay ninguna vigente se usa la predeterminada.
+En `/admin/social-networks`, el campo «Logo» permite subir una imagen a S3 para
+las redes de cabecera y pie de página. La home muestra el logo y conserva el nombre como
+texto accesible; si aún no hay imagen, muestra el nombre. Al sustituir o retirar
+un logo no se elimina automáticamente el archivo de S3, que podría estar compartido.
+
+Para inicializar únicamente **desarrollo** con los vídeos y enlaces de Angular,
+sin sobrescribir los campos existentes ni subir archivos, ejecuta desde `dashboard`:
+
+```bash
+NODE_ENV=development node --env-file=.env.local scripts/migrate-home-dev.mjs
+NODE_ENV=development node --env-file=.env.local scripts/migrate-home-dev.mjs --apply
+```
+
+El primer comando muestra los cambios; el segundo los aplica. El script exige
+hosts distintos para desarrollo y producción, conserva `homeVideos` como copia
+antigua y no sobrescribe estados, fechas ni contenido existentes. Los vídeos
+importados reciben una identidad estable y no se vuelven a importar después de
+completar la migración. Los registros antiguos visibles sin fecha reciben una
+fecha anterior; los borradores y las publicaciones programadas no se alteran.
+La home mantiene temporalmente los vídeos antiguos de Configuración en entornos
+que todavía no se hayan migrado; deben migrarse antes de administrarlos como
+registros individuales. Este script **solo permite desarrollo**: la migración de
+producción requiere un procedimiento y autorización específicos.
+
+Para importar los conciertos de Angular en desarrollo, revisa primero la
+simulación y después aplícala:
+
+```bash
+NODE_ENV=development node --env-file=.env.local scripts/migrate-gigs-dev.mjs
+NODE_ENV=development node --env-file=.env.local scripts/migrate-gigs-dev.mjs --apply
+```
+
+La importación conserva los conciertos y bandas existentes, añade los que faltan
+y completa únicamente mapas vacíos de conciertos coincidentes. También añade al
+catálogo las ciudades necesarias. La coincidencia se basa en fecha, título y sala;
+si se cambian después, hay que revisar la simulación antes de repetirla. El campo
+opcional «Ciudad mostrada en la web» permite conservar nombres con provincia.
+Este script también está limitado a desarrollo.
+
+Si un vídeo de YouTube no tiene portada personalizada, se obtiene automáticamente
+su miniatura de YouTube. Los recursos nuevos que se suban
+deben almacenarse en S3 con el cargador existente. En Vídeos puede indicarse una
+URL de YouTube o subirse un MP4, igual que en Pistas; si se indican ambos, se
+reproduce el archivo. Los MP4 de la home se guardan en `/video/home`. Al eliminar
+o sustituir un archivo desde estos gestores no se borra automáticamente el objeto de S3, para
+no afectar recursos compartidos. Las noticias antiguas con claves de traducción
+que ya no existen se omiten en la home y requieren revisión.
+
 ## Getting Started
 
 First, run the development server:

@@ -20,6 +20,7 @@ export const Types = {
   country: FIELD_TYPES.NONE,
   state: FIELD_TYPES.NONE,
   city: FIELD_TYPES.CITY,
+  cityDisplay: FIELD_TYPES.TEXT,
   hour: FIELD_TYPES.HOUR,
   title: FIELD_TYPES.TEXT,
   venue: FIELD_TYPES.PLACE_SEARCH,
@@ -54,6 +55,7 @@ const fields = {
     id: "fields.id",
     date: "fields.date",
     city: "fields.city",
+    cityDisplay: "fields.cityDisplay",
     hour: "fields.hour",
     title: "fields.title",
     venue: "fields.venue",
@@ -106,12 +108,14 @@ const getFields = async ({ searchParams, i18n }: Readonly<{ searchParams: any; i
       },
       search: {
         country: {
-          deletes: ["state", "city"],
+          deletes: ["state", "city", "cityDisplay"],
         },
         state: {
-          deletes: ["city"],
+          deletes: ["city", "cityDisplay"],
         },
-        city: {}, // No deletes
+        city: {
+          deletes: ["cityDisplay"],
+        },
         params: searchParams,
       },
     };

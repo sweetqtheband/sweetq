@@ -21,11 +21,11 @@ const isMobileViewport = () => isMobile() || breakpoint("mobile");
 const serverViewport = () => false;
 
 export default function HeaderView({
-  translations,
   headerImage,
   headerMobileImage,
   headerVideo,
   headerMobileVideo,
+  hasSpotify,
   children,
 }: {
   translations: Record<string, string>;
@@ -33,18 +33,19 @@ export default function HeaderView({
   headerMobileImage?: string;
   headerVideo?: string;
   headerMobileVideo?: string;
+  hasSpotify: boolean;
   children?: React.ReactNode;
 }) {
   const mobile = useSyncExternalStore(subscribeViewport, isMobileViewport, serverViewport);
-  const image = mobile ? headerMobileImage : headerImage;
-  const video = mobile ? headerMobileVideo : headerVideo;
+  const image = mobile ? headerMobileImage || headerImage : headerImage;
+  const video = mobile ? headerMobileVideo || headerVideo : headerVideo;
 
   return (
     <>
-      <CSSVars name="header-background-image" value={`url(${image})`}></CSSVars>
+      <CSSVars name="header-background-image" value={image ? `url("${image}")` : "none"} />
       <div className="sq-bg">
-        <video className="sq-bg-video" autoPlay muted loop playsInline src={video}></video>
-        <div className="sq-wrapper">{children}</div>
+        {video && <video className="sq-bg-video" autoPlay muted loop playsInline src={video} />}
+        <div className={`sq-wrapper${hasSpotify ? "" : " sq-header-no-spotify"}`}>{children}</div>
       </div>
     </>
   );

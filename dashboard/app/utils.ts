@@ -62,7 +62,8 @@ export const formDataToObject = (
 
   formData.forEach((value, key) => {
     if ([FIELD_TYPES.IMAGE_UPLOADER, FIELD_TYPES.VIDEO_UPLOADER].includes(types[key])) {
-      obj[key] = Array.isArray(obj[key]) && obj[key] instanceof File ? [...obj[key], value] : value;
+      obj[key] = value === "undefined" || value === "" ? null
+        : Array.isArray(obj[key]) && obj[key] instanceof File ? [...obj[key], value] : value;
     } else if (types[key] === FIELD_TYPES.MULTISELECT) {
       obj[key] =
         value !== "undefined"

@@ -101,6 +101,7 @@ export const getList = async ({
   sort = SORT.ASC,
   queryObj = {},
   sortReplace = {},
+  searchFields,
 }: Readonly<{
   req: NextRequest;
   collection: string;
@@ -108,6 +109,7 @@ export const getList = async ({
   sort?: number;
   queryObj?: Record<string, any>;
   sortReplace?: Record<string, any>;
+  searchFields?: string[];
 }>) => {
   try {
     const col = await getCollection(collection);
@@ -128,11 +130,9 @@ export const getList = async ({
 
       if (query) {
         if (typeof JSON.parse(query) === "string") {
-          queryObj.$or = [
-            {
-              [idx]: { $regex: JSON.parse(query), $options: "i" },
-            },
-          ];
+          queryObj.$or = (searchFields || [idx]).map((field) => ({
+            [field]: { $regex: JSON.parse(query), $options: "i" },
+          }));
         } else {
           const queryObjParsed = JSON.parse(query);
           queryObj.$or = queryObjParsed;
@@ -236,29 +236,32 @@ export const postItem = async ({
   types = {},
   options = {},
   modelize = false,
+  validate,
 }: Readonly<{
   req: NextRequest;
   collection: string;
   types?: Record<string, any>;
   options?: Record<string, any>;
   modelize?: boolean;
+  validate?: (data: Record<string, unknown>) => void;
 }>) => {
   const col = await getCollection(collection);
   const svc = FactorySvc(collection, col);
 
   const formData = await req.formData();
   const postObj: Record<string, any> = formDataToObject(formData, types, options);
+  validate?.(postObj);
 
   const newObject = { ...(modelize ? svc.modelize(postObj) : postObj) };
 
-  Object.keys(types).forEach(async (key) => {
+  for (const key of Object.keys(types)) {
     const [value] = formData.getAll(key);
     if (value instanceof File) {
       if (options?.[key]?.path) {
         await uploadSvc.uploadS3(value, options[key].path as string);
       }
     }
-  });
+  }
 
   return svc.create(newObject);
 };
@@ -271,6 +274,8 @@ export const putItem = async ({
   options = {},
   avoidUnset = false,
   modelize = false,
+  validate,
+  removeUploadedFiles = true,
 }: Readonly<{
   id: string;
   req: NextRequest;
@@ -279,25 +284,26 @@ export const putItem = async ({
   options?: Record<string, any>;
   avoidUnset?: boolean;
   modelize?: boolean;
+  validate?: (data: Record<string, unknown>) => void;
+  removeUploadedFiles?: boolean;
 }>) => {
   const col = await getCollection(collection);
   const svc = FactorySvc(collection, col);
   const item = await svc.getById(id);
 
   const formData = await req.formData();
+  validate?.(formDataToObject(formData, types, options));
 
   for (const key of Object.keys(types)) {
     const [value] = formData.getAll(key);
     if (value instanceof File) {
       if (options?.[key]?.path) {
-        try {
-          await uploadSvc.uploadS3(value, options[key].path as string);
-        } catch {}
+        await uploadSvc.uploadS3(value, options[key].path as string);
         formData.set(key, value.name);
       }
     }
 
-    if (!value && [FIELD_TYPES.IMAGE_UPLOADER, FIELD_TYPES.VIDEO_UPLOADER].includes(types[key])) {
+    if (removeUploadedFiles && !value && [FIELD_TYPES.IMAGE_UPLOADER, FIELD_TYPES.VIDEO_UPLOADER].includes(types[key])) {
       if (options?.[key]?.path) {
         try {
           await uploadSvc.deleteS3(item[key]);

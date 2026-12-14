@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { corsOptions, deleteItem, putItem } from "@/app/services/api/_db";
 import { ERRORS, HTTP_STATUS_CODES } from "@/app/constants";
 import { revalidatePath } from "next/cache";
+import { validateNews } from "@/app/models/news";
 
 const collection = "news";
 
@@ -26,7 +27,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
   const { id } = await params;
 
   try {
-    const item = await putItem({ id, req, collection, types, options });
+    const item = await putItem({ id, req, collection, types, options, validate: validateNews, removeUploadedFiles: false });
 
     return Response.json({ data: item }, { ...corsParams, status: HTTP_STATUS_CODES.OK });
   } catch (err: any) {
@@ -38,7 +39,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   const { id } = await params;
 
   try {
-    const item = await deleteItem({ id, req, collection, types, options });
+    const item = await deleteItem({ id, req, collection });
     revalidatePath(`/admin/${collection}`);
 
     return Response.json({ data: item }, { status: HTTP_STATUS_CODES.OK });

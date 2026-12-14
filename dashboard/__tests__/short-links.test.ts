@@ -6,8 +6,51 @@ import {
   createShortLink, deleteShortLink, getShortLinkStats, listShortLinks, resolveShortLink, shortLinkBaseUrl, shortLinkCollections, updateShortLink,
 } from "../app/services/api/short-links";
 import { confirmEmailSent, prepareEmail, revokeEmailTracking } from "../app/services/api/email/workflow";
+import { createDocumentShortLink, deleteDocumentShortLink, documentSlug, getDocumentShortLink, renameDocumentShortLink } from "../app/services/api/document-short-links";
 
 const uri = process.env.EMAIL_TEST_MONGO_URI;
+
+test("document identifiers are generated from the document name", () => {
+  assert.equal(documentSlug("Rider Exteriores"), "sweetq-rider-exteriores");
+  assert.equal(documentSlug("Dóssier"), "sweetq-dossier");
+  assert.equal(documentSlug("!!!"), "sweetq-documento");
+  assert.ok(documentSlug("a".repeat(100)).length <= 64);
+});
+
+test("document links follow replacement files and retain statistics until the document is deleted", { skip: !uri }, async () => {
+  const bucket = process.env.NEXT_PUBLIC_AWS_BUCKET_NAME;
+  const region = process.env.NEXT_PUBLIC_AWS_REGION;
+  process.env.NEXT_PUBLIC_AWS_BUCKET_NAME = "example-test";
+  process.env.NEXT_PUBLIC_AWS_REGION = "eu-west-1";
+  try {
+    await withDatabase(async (c, db) => {
+      const first = await createDocumentShortLink(db, "Dossier", "first.pdf");
+      assert.equal(first.slug, "sweetq-dossier");
+      await c.documents.insertOne({ shortLinkCode: first.code, name: "Dossier", file: "first.pdf" });
+      assert.equal((await resolveShortLink(c, first.slug, new Headers()))?.pathname, "//documents/first.pdf");
+      const second = await createDocumentShortLink(db, "Dossier", "second.pdf");
+      assert.equal(second.slug, "sweetq-dossier-2");
+      await assert.rejects(createDocumentShortLink(db, "Other", "other.pdf", first.slug), /slugTaken/);
+      await c.documents.updateOne({ shortLinkCode: first.code }, { $set: { file: "Dóssier #1?.pdf" } });
+      assert.equal((await resolveShortLink(c, first.slug, new Headers()))?.pathname, "//documents/D%C3%B3ssier%20%231%3F.pdf");
+      assert.equal((await listShortLinks(c, {})).items.find((item) => item.slug === first.slug)?.url.endsWith("/documents/D%C3%B3ssier%20%231%3F.pdf"), true);
+      await assert.rejects(updateShortLink(c, { slug: first.slug, url: "https://example.org/other" }), /managed from Documents/);
+      await assert.rejects(deleteShortLink(c, first.slug), /deleted from Documents/);
+      await renameDocumentShortLink(db, first.code, "sweetq-dossier-nuevo");
+      assert.equal((await getDocumentShortLink(db, first.code))?.slug, "sweetq-dossier-nuevo");
+      assert.equal((await getShortLinkStats(c, "sweetq-dossier-nuevo")).clicks, 2);
+      await c.documents.deleteOne({ shortLinkCode: first.code });
+      await deleteDocumentShortLink(db, first.code);
+      assert.equal(await resolveShortLink(c, "sweetq-dossier-nuevo", new Headers()), null);
+      assert.equal(await c.events.countDocuments({ slug: first.code }), 0);
+    });
+  } finally {
+    if (bucket === undefined) delete process.env.NEXT_PUBLIC_AWS_BUCKET_NAME;
+    else process.env.NEXT_PUBLIC_AWS_BUCKET_NAME = bucket;
+    if (region === undefined) delete process.env.NEXT_PUBLIC_AWS_REGION;
+    else process.env.NEXT_PUBLIC_AWS_REGION = region;
+  }
+});
 
 test("short links fall back to the public URL when the tracking origin is empty", () => {
   const previousTracking = process.env.EMAIL_TRACKING_BASE_URL;
@@ -24,13 +67,13 @@ test("short links fall back to the public URL when the tracking origin is empty"
   }
 });
 
-async function withDatabase(run: (c: ReturnType<typeof shortLinkCollections>) => Promise<void>) {
+async function withDatabase(run: (c: ReturnType<typeof shortLinkCollections>, db: ReturnType<MongoClient["db"]>) => Promise<void>) {
   const client = new MongoClient(uri!);
   const db = client.db(`short_links_${randomUUID().replaceAll("-", "")}`);
   const previous = process.env.EMAIL_TRACKING_BASE_URL;
   process.env.EMAIL_TRACKING_BASE_URL = "https://tracking.example.org";
   try {
-    await run(shortLinkCollections(db));
+    await run(shortLinkCollections(db), db);
   } finally {
     if (previous === undefined) delete process.env.EMAIL_TRACKING_BASE_URL;
     else process.env.EMAIL_TRACKING_BASE_URL = previous;

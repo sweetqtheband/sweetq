@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { corsOptions, getList, postItem } from "@/app/services/api/_db";
 import { ERRORS, HTTP_STATUS_CODES } from "@/app/constants";
 import { revalidatePath } from "next/cache";
+import { PressKitDocumentError, validatePressKitDocument } from "@/app/services/api/press-kit-document";
 
 const collection = "config";
 const idx = "name";
@@ -26,11 +27,13 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    await validatePressKitDocument(req);
     const item = await postItem({ req, collection, types, options });
     revalidatePath(`/admin/${collection}`);
+    revalidatePath("/");
 
     return Response.json({ data: item }, { status: HTTP_STATUS_CODES.OK });
   } catch (err: Error | any) {
-    return Response.json({ err: err?.message }, { status: HTTP_STATUS_CODES.ERROR });
+    return Response.json({ err: err?.message }, { status: err instanceof PressKitDocumentError ? 400 : HTTP_STATUS_CODES.ERROR });
   }
 }

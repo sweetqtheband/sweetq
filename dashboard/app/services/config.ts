@@ -25,8 +25,9 @@ export const Types: Record<string, string> = {
   headerVideo: FIELD_TYPES.VIDEO_UPLOADER,
   headerVideoMobile: FIELD_TYPES.VIDEO_UPLOADER,
   spotifyId: FIELD_TYPES.TEXT,
-  homeVideos: FIELD_TYPES.TEXTAREA,
-  pressKitUrl: FIELD_TYPES.TEXT,
+  homeVideos: FIELD_TYPES.HIDDEN,
+  pressKitUrl: FIELD_TYPES.HIDDEN,
+  pressKitDocument: FIELD_TYPES.SELECT,
   contactEmail: FIELD_TYPES.TEXT,
 };
 
@@ -36,6 +37,7 @@ export const Options: Record<string, any> = {
   headerImageMobile: { path: "/imgs/header" },
   headerVideo: { path: "/video/header" },
   headerVideoMobile: { path: "/video/header" },
+  pressKitDocument: { options: [] },
   description: {
     maxLength: 160,
     language: true,
@@ -75,7 +77,7 @@ export const Groups: Record<string, string[]> = {
     "headerVideoMobile",
     "spotifyId",
   ],
-  home: ["homeVideos", "pressKitUrl", "contactEmail"],
+  home: ["pressKitDocument", "contactEmail"],
 };
 
 // Fields
@@ -94,6 +96,7 @@ const fields = {
     spotifyId: "fields.spotifyId",
     homeVideos: "fields.homeVideos",
     pressKitUrl: "fields.pressKitUrl",
+    pressKitDocument: "fields.pressKitDocument",
     contactEmail: "fields.contactEmail",
     groups: {
       metadata: "groups.metadata",

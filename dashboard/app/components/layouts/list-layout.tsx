@@ -9,7 +9,7 @@ import ListPanel from "./list-panel";
 import "./list.scss";
 import { NavigationProvider } from "@/app/providers/navigation";
 
-interface ListLayoutProps {
+export interface ListLayoutProps {
   items?: any[];
   headers?: any[];
   imageSize?: SizeType;
@@ -28,6 +28,7 @@ interface ListLayoutProps {
   setOpen?: (open: string | null) => void;
   actionIcon?: string | null;
   actionLabel?: string;
+  publishNowLabel?: string;
   onAction?: (e: any) => void;
   noAdd?: boolean;
   noDelete?: boolean;
@@ -69,6 +70,7 @@ function ListLayoutComponent({
   setOpen = NOOP,
   actionIcon = null,
   actionLabel = "",
+  publishNowLabel = "",
   onAction = NOOP,
   noAdd = false,
   noDelete = false,
@@ -118,7 +120,9 @@ function ListLayoutComponent({
 
   const parseItem = useCallback(
     (prevItems: any, newItems: any, item: Record<string, any>) => {
-      const index = prevItems.findIndex((i: Record<string, any>) => i.id === item.id);
+      const index = prevItems.findIndex((i: Record<string, any>) =>
+        item._id ? String(i._id) === String(item._id) : item.id && i.id === item.id
+      );
 
       if (index >= 0) {
         newItems[index] = {
@@ -151,9 +155,10 @@ function ListLayoutComponent({
   const onSaveHandler = useCallback(
     async (data: any, files: any, idsList: string[] | null) => {
       setIsLoadingHandler(true);
-      const response = await onSave(data, files, idsList);
+      try {
+        const response = await onSave(data, files, idsList);
 
-      if (response) {
+        if (!response) return false;
         setParsedItems((prevItems) => {
           const newItems = [...prevItems];
 
@@ -164,17 +169,17 @@ function ListLayoutComponent({
             });
           } else {
             // Single update
-            parseItem(prevItems, newItems, response.data);
+            parseItem(prevItems, newItems, { ...response.data, _id: response.data?._id ?? data._id });
           }
 
           return newItems;
         });
 
-        onClose();
+        await onClose();
+        return true;
+      } finally {
         setIsLoadingHandler(false);
       }
-
-      return true;
     },
     [onSave, onClose, setIsLoadingHandler, parseItem]
   );
@@ -265,6 +270,7 @@ function ListLayoutComponent({
         onAction={onActionHandler}
         actionIcon={actionIcon}
         actionLabel={actionLabel}
+        publishNowLabel={publishNowLabel}
         translations={memoTranslations}
         checkAction={checkAction}
         fields={memoFields}

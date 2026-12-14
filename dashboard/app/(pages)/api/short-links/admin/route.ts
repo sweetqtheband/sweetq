@@ -29,6 +29,8 @@ function failure(error: unknown) {
       "Slug is already in use or the link changed.": "slugTakenOrChanged",
       "Short link changed. Refresh and try again.": "slugChanged",
       "Only sent email links can be renamed or deleted.": "emailNotSent",
+      "Document destinations are managed from Documents.": "documentDestination",
+      "Document links must be deleted from Documents.": "documentDelete",
     };
     const code = codes[error.message];
     if (code) return NextResponse.json({ error: code }, { status: 400, headers });
