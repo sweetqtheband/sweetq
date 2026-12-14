@@ -2,48 +2,37 @@
 
 import { renderChart } from "@/app/renderChart";
 import { from } from "@/app/utils";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+
+function subscribePosition(onChange: () => void) {
+  let timeout: ReturnType<typeof setTimeout>;
+  const onResize = () => {
+    clearTimeout(timeout);
+    timeout = setTimeout(onChange, 100);
+  };
+  window.addEventListener("resize", onResize);
+  return () => {
+    window.removeEventListener("resize", onResize);
+    clearTimeout(timeout);
+  };
+}
+
+const getPosition = () => from("tablet") ? "bottom" : "right";
+const getServerPosition = () => "right";
 
 export default function DashboardView({
   translations,
   charts,
 }: Readonly<{ translations: Record<string, any>; charts: Record<string, any> }>) {
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  const [position, setPosition] = useState("right") as [String, Function];
-
-  const [useCharts, setUseCharts] = useState(charts) as [Record<string, any>, Function];
-
-  const updateChartsPosition = useCallback(() => {
-    if (
-      !Object.keys(useCharts).length ||
-      (from("tablet") && position !== "bottom") ||
-      (!from("tablet") && position !== "right")
-    ) {
-      const newPosition = from("tablet") ? "bottom" : "right";
-      setPosition(newPosition);
-
-      const changedCharts = Object.keys(charts).reduce((acc: any, key: string) => {
-        acc[key] = charts[key];
-        if (acc[key]?.options?.legend) {
-          acc[key].options.legend.position = newPosition;
-        }
-        return acc;
-      }, {});
-
-      setUseCharts(changedCharts);
-    }
-  }, [charts, position, useCharts]);
-
-  useEffect(() => {
-    updateChartsPosition();
-    window.addEventListener("resize", () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-      timeoutRef.current = setTimeout(() => {
-        updateChartsPosition();
-      }, 100);
-    });
-  }, [updateChartsPosition]);
+  const position = useSyncExternalStore(subscribePosition, getPosition, getServerPosition);
+  const useCharts = useMemo(() => Object.fromEntries(
+    Object.entries(charts).map(([key, chart]) => [
+      key,
+      chart?.options?.legend
+        ? { ...chart, options: { ...chart.options, legend: { ...chart.options.legend, position } } }
+        : chart,
+    ])
+  ), [charts, position]);
 
   return (
     <div className="dashboard-view">

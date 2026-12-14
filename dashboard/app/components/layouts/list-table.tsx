@@ -77,6 +77,11 @@ function ListTable(props: Readonly<ListTableProps>) {
   const [itemsShown, setItemsShown] = useState(config.table.shown);
   const [currentPage, setCurrentPage] = useState<number>(Number(searchParams.get("page")) || 0);
   const [sortedItems, setSortedItems] = useState<any[]>(items);
+  const [previousItems, setPreviousItems] = useState(items);
+  if (previousItems !== items) {
+    setPreviousItems(items);
+    setSortedItems(items);
+  }
   const { setIsNavigating } = useNavigation();
 
   // Memoize computed values
@@ -293,10 +298,6 @@ function ListTable(props: Readonly<ListTableProps>) {
     setCurrentPage,
     tableDeleteHandler,
   ]);
-
-  useEffect(() => {
-    setSortedItems(items);
-  }, [items]);
 
   return (
     <div className={classes} ref={tableRef} onKeyDown={handleEscapeKey}>

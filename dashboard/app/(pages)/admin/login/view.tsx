@@ -7,6 +7,7 @@ import Image from "next/image";
 import { ERRORS, HTTP_STATUS_CODES } from "@/app/constants";
 import { TextInput, Button, PasswordInput } from "@carbon/react";
 import { translationIds } from "@carbon/react/lib/components/NumberInput/NumberInput";
+import { useRouter } from "next/navigation";
 
 export default function LoginView({
   translations = {},
@@ -14,6 +15,7 @@ export default function LoginView({
   translations: Record<string, string>;
 }>) {
   const passwordRef = useRef(null);
+  const router = useRouter();
 
   const [formState, setFormState] = useState({ username: "", password: "" });
 
@@ -33,7 +35,8 @@ export default function LoginView({
 
     try {
       await Auth.login(formState);
-      location.href = "/admin/dashboard";
+      router.push("/admin/dashboard");
+      router.refresh();
     } catch (err: any) {
       if (err.response.status === HTTP_STATUS_CODES.ERROR) {
         setInvalidCredentials(err.response.data === ERRORS.INVALID_CREDENTIALS);

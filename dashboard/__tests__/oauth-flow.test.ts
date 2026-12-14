@@ -177,6 +177,8 @@ test("OAuth discovery, login, PKCE exchange and MCP authorization", async () => 
     const consentHtml = await consentPage.text();
     assert.match(consentHtml, /href="\/login\.css"/);
     assert.match(consentHtml, /Autorizar/);
+    assert.match(consentHtml, /modificaciones de datos de Instagram/);
+    assert.match(consentHtml, /seguimiento de correo/);
     const consent = await interactionHandler(new Request(location, {
       method: "POST",
       headers: {
@@ -244,13 +246,56 @@ test("OAuth discovery, login, PKCE exchange and MCP authorization", async () => 
   const tokens = await token.json();
   const accessToken: string = tokens.access_token;
   assert.ok(tokens.refresh_token);
+  assert.equal(tokens.expires_in, 31 * 24 * 3600);
+  const savedRefreshToken = await getOAuthProvider().RefreshToken.find(tokens.refresh_token);
+  assert.ok(savedRefreshToken?.exp);
+  assert.ok(savedRefreshToken.exp - Math.floor(Date.now() / 1000) >= 89 * 24 * 3600);
+  assert.ok(savedRefreshToken.grantId);
+  const savedGrant = await getOAuthProvider().Grant.find(savedRefreshToken.grantId);
+  assert.ok(savedGrant?.exp);
+  assert.ok(savedGrant.exp - Math.floor(Date.now() / 1000) >= 179 * 24 * 3600);
   const authorized = await mcp(new Request("https://example.test/api/mcp", {
     method: "POST",
     headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   }));
   assert.equal(authorized.status, 200, await authorized.clone().text());
-  assert.match(await authorized.text(), /instagram_list_posts/);
+  const toolList = await authorized.text();
+  assert.match(toolList, /instagram_list_posts/);
+  assert.match(toolList, /email_list/);
+  assert.match(toolList, /email_connect_gmail/);
+  const emailCall = await mcp(new Request("https://example.test/api/mcp", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0", id: 3, method: "tools/call",
+      params: { name: "email_list", arguments: {} },
+    }),
+  }));
+  assert.equal(emailCall.status, 200, await emailCall.clone().text());
+  const emailResult = await emailCall.text();
+  assert.match(emailResult, /items/);
+  assert.doesNotMatch(emailResult, /"isError":true/);
+  const gmailStatus = await mcp(new Request("https://example.test/api/mcp", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0", id: 4, method: "tools/call",
+      params: { name: "email_get_gmail_status", arguments: {} },
+    }),
+  }));
+  assert.equal(gmailStatus.status, 200);
+  const gmailResult = await gmailStatus.text();
+  assert.match(gmailResult, /synchronizationImplemented/);
+  assert.doesNotMatch(gmailResult, /"isError":true/);
   const toolCall = await mcp(new Request("https://example.test/api/mcp", {
     method: "POST",
     headers: {
@@ -293,7 +338,25 @@ test("OAuth discovery, login, PKCE exchange and MCP authorization", async () => 
   const rotated = await refreshed.json();
   assert.ok(rotated.refresh_token);
   assert.notEqual(rotated.refresh_token, tokens.refresh_token);
+  assert.equal(rotated.expires_in, 31 * 24 * 3600);
   assert.equal(await verifyOAuthAccessToken(rotated.access_token), true);
+  const revocation = await oauthHandler(new Request("https://example.test/api/oauth/revoke", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      token: rotated.access_token,
+      token_type_hint: "access_token",
+      client_id: "https://chatgpt.com/oauth/client.json",
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      client_assertion: jwt.sign({}, clientKeys.privateKey, {
+        algorithm: "RS256", keyid: "test-client-key",
+        issuer: "https://chatgpt.com/oauth/client.json", subject: "https://chatgpt.com/oauth/client.json",
+        audience: "https://example.test/api/oauth/revoke", expiresIn: "5m", jwtid: randomUUID(),
+      }),
+    }),
+  }));
+  assert.equal(revocation.status, 200, await revocation.clone().text());
+  assert.equal(await verifyOAuthAccessToken(rotated.access_token), false);
   tokenBody.set("client_assertion", jwt.sign({}, clientKeys.privateKey, {
     algorithm: "RS256", keyid: "test-client-key",
     issuer: "https://chatgpt.com/oauth/client.json", subject: "https://chatgpt.com/oauth/client.json",

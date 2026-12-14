@@ -39,7 +39,6 @@ export default function ContentArea({
   const emojiWrapperRef = useRef<HTMLDivElement>(null);
   const emojiRef = useRef<HTMLElement>(null) as RefObject<HTMLElement>;
 
-  const [defaultVarValue, setDefaultVarValue] = useState<string>();
   const [defaultValue, setDefaultValue] = useState<string>(value);
 
   const onChangeHandler = useCallback(() => {
@@ -73,14 +72,6 @@ export default function ContentArea({
   }, [emojiRef, emojiLoaded, defaultValue, onChangeHandler]);
 
   useEffect(() => {
-    if (defaultVarValue) {
-      setDefaultValue(defaultValue + defaultVarValue);
-      setDefaultVarValue("");
-      setShowParameter(false);
-    }
-  }, [defaultValue, defaultVarValue]);
-
-  useEffect(() => {
     const pos = emojiWrapperRef.current?.getBoundingClientRect();
     if (pos?.bottom || 0 > window.innerHeight) {
       emojiWrapperRef.current?.style.setProperty("top", "auto");
@@ -103,7 +94,10 @@ export default function ContentArea({
   };
 
   const handleAddVar = ({ selectedItem: item }: any) => {
-    setDefaultVarValue(item.replacement);
+    if (item.replacement) {
+      setDefaultValue((previous) => previous + item.replacement);
+      setShowParameter(false);
+    }
   };
 
   const handleShowEmoji = () => {
@@ -165,7 +159,6 @@ export default function ContentArea({
             ...item,
             text: translations.vars[item.id] || item.text,
           }))}
-          selectedItem={VARIABLES.find((item) => item.id === defaultVarValue)}
           itemToString={(item: any) => item.text}
           itemToElement={(item: any) => item.text}
           onChange={handleAddVar}

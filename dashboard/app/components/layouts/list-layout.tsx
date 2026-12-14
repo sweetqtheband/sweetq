@@ -91,7 +91,6 @@ function ListLayoutComponent({
   setIsWaiting = NOOP,
 }: Readonly<ListLayoutProps>) {
   const [item, setItem] = useState<any>(null);
-  // Initialize with items directly - useEffect will sync with memoItems
   const [parsedItems, setParsedItems] = useState<any[]>(() => items);
 
   const setIsLoadingHandler = useCallback(
@@ -200,6 +199,11 @@ function ListLayoutComponent({
   const memoTranslations = useDeepMemo(translations);
   const memoMethods = useDeepMemo(methods);
   const memoCONSTANTS = useDeepMemo(CONSTANTS);
+  const [previousItems, setPreviousItems] = useState(memoItems);
+  if (previousItems !== memoItems) {
+    setPreviousItems(memoItems);
+    setParsedItems(memoItems);
+  }
 
   // Memoize checkAction to prevent unnecessary re-renders
   const checkAction = useMemo(() => memoMethods?.action?.check ?? null, [memoMethods]);
@@ -208,9 +212,6 @@ function ListLayoutComponent({
   const isInitialMount = useRef(true);
 
   useEffect(() => {
-    // Only update parsed items if memoized items actually changed (deep comparison)
-    setParsedItems(memoItems);
-
     // Only reset loading states after initial mount or when items actually change
     if (!isInitialMount.current) {
       setIsLoadingHandler(false);

@@ -1,9 +1,24 @@
 "use client";
 
 import { breakpoint, isMobile } from "@/app/utils";
-import { useCallback, useContext, useEffect, useState } from "react";
-import { WindowContext } from "@/app/context";
+import { useSyncExternalStore } from "react";
 import CSSVars from "@/app/components/css/var";
+
+function subscribeViewport(onChange: () => void) {
+  let timeout: ReturnType<typeof setTimeout>;
+  const onResize = () => {
+    clearTimeout(timeout);
+    timeout = setTimeout(onChange, 1000);
+  };
+  window.addEventListener("resize", onResize);
+  return () => {
+    window.removeEventListener("resize", onResize);
+    clearTimeout(timeout);
+  };
+}
+
+const isMobileViewport = () => isMobile() || breakpoint("mobile");
+const serverViewport = () => false;
 
 export default function HeaderView({
   translations,
@@ -20,35 +35,9 @@ export default function HeaderView({
   headerMobileVideo?: string;
   children?: React.ReactNode;
 }) {
-  const [isClient, setIsClient] = useState(false);
-
-  const getImage = useCallback(
-    () => (isClient && (isMobile() || breakpoint("mobile")) ? headerMobileImage : headerImage),
-    [isClient, headerMobileImage, headerImage]
-  );
-  const getVideo = useCallback(
-    () => (isClient && (isMobile() || breakpoint("mobile")) ? headerMobileVideo : headerVideo),
-    [isClient, headerMobileVideo, headerVideo]
-  );
-
-  const windowState = useContext(WindowContext);
-  const [image, setImage] = useState(getImage());
-  const [video, setVideo] = useState(getVideo());
-  const [shouldUpdate, setShouldUpdate] = useState(false);
-
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
-
-  useEffect(() => {
-    if (!shouldUpdate && windowState?.resizing) {
-      setShouldUpdate(true);
-    } else if (shouldUpdate && !windowState?.resizing) {
-      setImage(getImage());
-      setVideo(getVideo());
-      setShouldUpdate(false);
-    }
-  }, [windowState, shouldUpdate, getImage, getVideo]);
+  const mobile = useSyncExternalStore(subscribeViewport, isMobileViewport, serverViewport);
+  const image = mobile ? headerMobileImage : headerImage;
+  const video = mobile ? headerMobileVideo : headerVideo;
 
   return (
     <>

@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import type { InstagramPost } from "@/types/instagram-post";
-import { getCollection } from "@/app/services/api/_db";
+import { getCollection, getDb } from "@/app/services/api/_db";
 import { FactorySvc } from "@/app/services/api/factory";
 import { instagramSvc as createInstagramService } from "@/app/services/api/instagram";
 import { updatePendingUsers } from "@/app/services/api/instagram/pending-update";
@@ -9,6 +9,15 @@ import { filterDefinitions, listUsers, searchFilterOptions } from "@/app/service
 import { getCatalogUsers } from "@/app/services/api/instagram/catalog-users";
 import { visibleInstagramUserFilter } from "@/app/services/api/instagram/user-visibility";
 import { classifyMetaError, getStoryInsights, listStories, listStoryHistory } from "@/app/services/api/instagram/stories";
+import {
+  EmailListInput, EmailGetInput, EmailEventsInput, EmailStatsInput, EmailPendingInput,
+  listEmails, getEmail, getEvents, getStats, listPending,
+} from "@/app/services/api/email/queries";
+import {
+  GmailConnectInput, GmailStatusInput, beginGmailAuthorization, gmailAuthorizationStatus, gmailAuthConfig,
+  GmailAuthorizationPendingError, GmailConfigurationError,
+  type GmailAuthDocument,
+} from "@/app/services/api/email/gmail-auth";
 import { createMcpHandler } from "mcp-handler";
 import type { Page } from "puppeteer";
 import { z } from "zod";
@@ -34,6 +43,16 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const emailTools = [
+  { name: "email_connect_gmail", description: "Start Gmail authorization for sweetqtheband@gmail.com using the existing Google OAuth client. The requested permission grants full mailbox access. The user must open the private authorization URL.", schema: GmailConnectInput, readOnly: false },
+  { name: "email_get_gmail_status", description: "Check Gmail connection status without exposing tokens. Synchronization is not yet implemented.", schema: GmailStatusInput, readOnly: true },
+  { name: "email_list", description: "List email tracking records; date filters use preparation time. Open and click events are not proof of human reading.", schema: EmailListInput, readOnly: true },
+  { name: "email_get", description: "Get tracking metadata for one email; does not retrieve the message body.", schema: EmailGetInput, readOnly: true },
+  { name: "email_get_events", description: "List recorded tracking events for an email; interactions are not attributed to individual recipients.", schema: EmailEventsInput, readOnly: true },
+  { name: "email_get_stats", description: "Aggregate sent emails by preparation time. Open and click rates use their respective tracked sent messages as denominators.", schema: EmailStatsInput, readOnly: true },
+  { name: "email_list_pending", description: "List sent emails with no identified human reply or bounce; automatic replies do not count as human replies.", schema: EmailPendingInput, readOnly: true },
+];
 
 interface AuthResult {
   valid: boolean;
@@ -148,6 +167,37 @@ async function legacyPost(request: Request) {
       const { name, arguments: args } = params;
 
       try {
+        if (emailTools.some((tool) => tool.name === name)) {
+          let result: unknown;
+          if (name === "email_connect_gmail") {
+            GmailConnectInput.parse(args);
+            const config = gmailAuthConfig();
+            result = await beginGmailAuthorization((await getDb()).collection<GmailAuthDocument>("emailSyncState"), config);
+          } else if (name === "email_get_gmail_status") {
+            GmailStatusInput.parse(args);
+            result = await gmailAuthorizationStatus((await getDb()).collection<GmailAuthDocument>("emailSyncState"));
+          } else if (name === "email_list") {
+            const input = EmailListInput.parse(args);
+            result = await listEmails(await getCollection("emails"), input);
+          } else if (name === "email_get") {
+            const input = EmailGetInput.parse(args);
+            result = await getEmail(await getCollection("emails"), input);
+          } else if (name === "email_get_events") {
+            const input = EmailEventsInput.parse(args);
+            const [emails, events] = await Promise.all([getCollection("emails"), getCollection("emailEvents")]);
+            result = await getEvents(emails, events, input);
+          } else if (name === "email_get_stats") {
+            const input = EmailStatsInput.parse(args);
+            result = await getStats(await getCollection("emails"), input);
+          } else {
+            const input = EmailPendingInput.parse(args);
+            result = await listPending(await getCollection("emails"), input);
+          }
+          return new Response(
+            sendSSE({ jsonrpc, result: { content: [{ type: "text", text: JSON.stringify(result) }] }, id }),
+            { status: 200, headers: { "Content-Type": "text/event-stream" } }
+          );
+        }
         if (name === "instagram_get_users_to_catalog") {
           const input = CatalogUsersInput.parse(args);
           const [users, tags] = await Promise.all([
@@ -521,7 +571,7 @@ async function legacyPost(request: Request) {
           }
         );
       } catch (error) {
-        console.error("[MCP] Instagram tool request failed", error instanceof Error ? error.name : "unknown error");
+        console.error("[MCP] Tool request failed", error instanceof Error ? error.name : "unknown error");
         return new Response(
           sendSSE({
             jsonrpc,
@@ -529,7 +579,11 @@ async function legacyPost(request: Request) {
               content: [
                 {
                   type: "text",
-                  text: error instanceof UpdateUsersInputError
+                  text: error instanceof GmailConfigurationError || error instanceof GmailAuthorizationPendingError
+                    ? `Error: ${error.message}`
+                    : name.startsWith("email_")
+                    ? "Error: Email request failed. Check the input and verify the email exists."
+                    : error instanceof UpdateUsersInputError
                     ? `Error: ${error.message}`
                     : name === "instagram_get_insights"
                       ? "Error: Instagram insights request failed. Check the post ID, requested metrics, and insights permission."
@@ -557,6 +611,9 @@ async function legacyPost(request: Request) {
           jsonrpc,
           result: {
             tools: [
+              ...emailTools.map((tool) => ({
+                name: tool.name, description: tool.description, inputSchema: z.toJSONSchema(tool.schema),
+              })),
               ...[
                 { name: "instagram_list_stories", description: "List active Instagram stories", inputSchema: z.toJSONSchema(ListStoriesInput) },
                 { name: "instagram_list_story_history", description: "List saved stories and latest metrics", inputSchema: z.toJSONSchema(ListStoryHistoryInput) },
@@ -791,6 +848,7 @@ export async function POST(request: Request) {
   }
 
   const tools = [
+    ...emailTools,
     { name: "instagram_get_users_to_catalog", description: "List catalog candidates or retrieve a selected candidate's private incoming messages for AI analysis", schema: CatalogUsersInput, readOnly: true },
     { name: "instagram_get_followers", description: "List filtered followers with pagination; find IDs using instagram_search_filter_options", schema: ListUsersInput, readOnly: true },
     { name: "instagram_get_followings", description: "List filtered followings with pagination; find IDs using instagram_search_filter_options", schema: ListUsersInput, readOnly: true },
@@ -840,7 +898,7 @@ export async function POST(request: Request) {
         };
       });
     }
-  }, { serverInfo: { name: "Sweet Q – Instagram", version: "1.0.0" } });
+  }, { serverInfo: { name: "Sweet Q – MCP", version: "1.0.0" } });
 
   if (!request.headers.has("accept")) {
     const headers = new Headers(request.headers);
@@ -884,6 +942,7 @@ export async function GET(request: Request) {
   return new Response(
     JSON.stringify({
       tools: [
+        ...emailTools.map(({ name, description }) => ({ name, description })),
         { name: "instagram_list_stories", description: "List active Instagram stories" },
         { name: "instagram_list_story_history", description: "List saved stories and latest metrics" },
         { name: "instagram_get_story_history", description: "Get a saved story with all metric snapshots" },

@@ -1,11 +1,15 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { WindowContext } from "./context";
 import { getClasses, isMobile } from "./utils";
 import { ToastProvider } from "./providers/toast";
 
+const subscribeMobile = () => () => {};
+const serverMobile = () => false;
+
 export default function RootView({ children }: { children: React.ReactNode }) {
-  const [classes, setClasses] = useState("");
+  const mobile = useSyncExternalStore(subscribeMobile, isMobile, serverMobile);
+  const classes = getClasses({ mobile });
   const [windowState, setWindowState] = useState({
     open: false,
     resizing: false,
@@ -29,8 +33,6 @@ export default function RootView({ children }: { children: React.ReactNode }) {
     };
 
     window.addEventListener("resize", resizeHandler);
-    setClasses(getClasses({ mobile: isMobile() }));
-
     return () => window.removeEventListener("resize", resizeHandler);
   }, []);
 

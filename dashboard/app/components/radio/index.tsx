@@ -2,7 +2,7 @@
 
 import { getClasses, setClasses } from "@/app/utils";
 import "./radio.scss";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 export default function RadioComponent({
   group,
@@ -20,14 +20,15 @@ export default function RadioComponent({
   onChange?: Function;
 }>) {
   const [isChecked, setIsChecked] = useState(!!checked);
+  const [previousChecked, setPreviousChecked] = useState(checked);
+  if (checked !== previousChecked) {
+    setPreviousChecked(checked);
+    setIsChecked(!!checked);
+  }
   const classes = getClasses({
     checked: checked,
     [`${setClasses(className)}`]: true,
   });
-
-  useEffect(() => {
-    setIsChecked(!!checked);
-  }, [checked]);
 
   const [radioName] = useState(name ?? group);
 

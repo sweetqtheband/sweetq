@@ -6,7 +6,7 @@ import { ACTIONS, Followers } from "@/app/services/followers";
 import { useRouter } from "next/navigation";
 import MessagePanel from "../message-panel";
 import InstagramChat from "../instagram-chat";
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { Modal } from "@carbon/react";
 import { Action } from "@/types/action";
 import { useDeepMemo } from "@/app/hooks/memo";
@@ -15,7 +15,7 @@ import { useToast } from "@/app/hooks/toast";
 export default function InstagramView(params: Readonly<any>) {
   const [ids, setIds] = useState(null);
   const [item, setItem] = useState(null);
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState(params.items);
   const [action, setAction] = useState<Action>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isWaiting, setIsWaiting] = useState(false);
@@ -35,9 +35,11 @@ export default function InstagramView(params: Readonly<any>) {
 
   const Toast = useToast();
 
-  useEffect(() => {
+  const [previousItems, setPreviousItems] = useState(memoItems);
+  if (previousItems !== memoItems) {
+    setPreviousItems(memoItems);
     setItems(memoItems);
-  }, [memoItems]);
+  }
 
 
   // Memoize all objects to prevent unnecessary re-renders

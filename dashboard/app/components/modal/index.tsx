@@ -4,6 +4,7 @@ import { getClasses } from "@/app/utils";
 import "./modal.scss";
 import { useContext, useEffect, useRef, useState } from "react";
 import { WindowContext } from "@/app/context";
+import { useMounted } from "@/app/hooks/mounted";
 
 export default function ModalComponent({
   children,
@@ -15,13 +16,19 @@ export default function ModalComponent({
   onClose?: Function;
 }>) {
   const windowState = useContext(WindowContext);
+  const mounted = useMounted();
   const [isOpen, setIsOpen] = useState(false);
-  const [isResizing, setIsResizing] = useState(windowState?.resizing);
+  const [previous, setPrevious] = useState<{ children: React.ReactNode | null; forceClose: boolean }>({
+    children: null,
+    forceClose: false,
+  });
+  if (previous.children !== children || previous.forceClose !== forceClose) {
+    setPrevious({ children, forceClose });
+    if (forceClose && previous.forceClose !== forceClose) setIsOpen(false);
+    else if (previous.children !== children) setIsOpen(!!children);
+  }
+  const isResizing = windowState?.resizing ?? false;
   const animatedRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setIsOpen(!!children);
-  }, [children]);
 
   useEffect(() => {
     if (forceClose) {
@@ -37,17 +44,13 @@ export default function ModalComponent({
       if (element) {
         element.addEventListener("transitionend", handleAnimationEnd);
       }
-      setIsOpen(false);
+      return () => element?.removeEventListener("transitionend", handleAnimationEnd);
     }
   }, [forceClose, onClose]);
 
-  useEffect(() => {
-    setIsResizing(windowState?.resizing ?? false);
-  }, [windowState]);
-
   const classes = getClasses({
     panel: true,
-    open: isOpen,
+    open: mounted && isOpen,
     resizing: isResizing,
   });
 

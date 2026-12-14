@@ -27,6 +27,7 @@ export default function PlaceSearcher({
   const inputValue = formState?.[field] || value;
   const pendingValueRef = useRef<string>(inputValue);
   const formStateRef = useRef(formState);
+  const optionsRef = useRef({ methods, field, fields, onInputHandler });
   const debouncedSetAddressRef = useRef<(() => void) | null>(null);
 
   // Sync the refs with state changes
@@ -38,9 +39,13 @@ export default function PlaceSearcher({
     formStateRef.current = formState;
   }, [formState]);
 
-  // Create the debounced function once and keep it persistent
-  if (!debouncedSetAddressRef.current) {
+  useEffect(() => {
+    optionsRef.current = { methods, field, fields, onInputHandler };
+  }, [methods, field, fields, onInputHandler]);
+
+  useEffect(() => {
     debouncedSetAddressRef.current = debounce(() => {
+      const { methods, field, fields, onInputHandler } = optionsRef.current;
       if (methods[field]?.setAddress) {
         methods[field].setAddress({
           value: pendingValueRef.current,
@@ -51,7 +56,10 @@ export default function PlaceSearcher({
         });
       }
     }, 1000);
-  }
+    return () => {
+      debouncedSetAddressRef.current = null;
+    };
+  }, []);
 
   const handleInputChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
@@ -59,9 +67,7 @@ export default function PlaceSearcher({
       pendingValueRef.current = newValue;
       onInputHandler(field, newValue);
 
-      if (debouncedSetAddressRef.current) {
-        debouncedSetAddressRef.current();
-      }
+      debouncedSetAddressRef.current?.();
     },
     [field, onInputHandler]
   );

@@ -5,6 +5,8 @@ import { createMongoAdapter } from "./mongo-adapter";
 import { createHash } from "node:crypto";
 
 export const MCP_OAUTH_SCOPE = "instagram:read";
+const DAY = 24 * 60 * 60;
+const ACCESS_TOKEN_TTL = 31 * DAY;
 
 export interface McpOAuthProviderConfig {
   issuer: string;
@@ -44,13 +46,13 @@ export function createMcpOAuthProvider(config: McpOAuthProviderConfig): Provider
     issueRefreshToken: (_ctx, client) => client.grantTypeAllowed("refresh_token"),
     rotateRefreshToken: true,
     ttl: {
-      AccessToken: 3600,
+      AccessToken: ACCESS_TOKEN_TTL,
       AuthorizationCode: 300,
       Interaction: 600,
-      Grant: 30 * 24 * 3600,
+      Grant: 180 * DAY,
       IdToken: 3600,
       Session: 8 * 3600,
-      RefreshToken: 30 * 24 * 3600,
+      RefreshToken: 90 * DAY,
     },
     routes: {
       authorization: "/api/oauth/authorize",
@@ -83,7 +85,7 @@ export function createMcpOAuthProvider(config: McpOAuthProviderConfig): Provider
             audience: config.resource,
             scope: MCP_OAUTH_SCOPE,
             accessTokenFormat: "opaque",
-            accessTokenTTL: 3600,
+            accessTokenTTL: ACCESS_TOKEN_TTL,
           };
         },
       },

@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import "./menu.scss";
 import { Auth } from "@/app/services/auth";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { ACTIONS, STORAGE } from "@/app/constants";
 import { Storage } from "@/app/services/storage";
 import { Update } from "@/app/services/update";
@@ -26,24 +26,28 @@ import {
 import Image from "next/image";
 import { Power, UpdateNow } from "@carbon/react/icons";
 import { routes } from "@/app/(pages)/admin/routes";
+import { useRouter } from "next/navigation";
+
+const subscribeUpdate = () => () => {};
+const getNeedUpdate = () => !!Storage.getValue(ACTIONS.DATA_UPDATE, STORAGE.LOCAL);
+const noUpdate = () => false;
 
 export default function MenuComponent({
   translations,
 }: Readonly<{
   translations: Record<string, string>;
 }>) {
-  const [needUpdate, setNeedUpdate] = useState(false);
-  const logoutHandler = () => {
-    Auth.logout();
+  const router = useRouter();
+  const needUpdate = useSyncExternalStore(subscribeUpdate, getNeedUpdate, noUpdate);
+  const logoutHandler = async () => {
+    await Auth.logout();
+    router.push("/admin/login");
+    router.refresh();
   };
 
   const updateHandler = () => {
     Update.schedule();
   };
-
-  useEffect(() => {
-    setNeedUpdate(Storage.getValue(ACTIONS.DATA_UPDATE, STORAGE.LOCAL));
-  }, []);
 
   const renderMenuItem = (route: any) => {
     return (

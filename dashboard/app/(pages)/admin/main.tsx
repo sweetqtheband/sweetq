@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu } from "@/app/components";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Auth } from "@/app/services/auth";
 import { Layout } from "@/app/services/layoutHelpers";
@@ -16,23 +16,35 @@ export default function Main({
   children: React.ReactNode;
 }>) {
   const pathname = usePathname();
-  const [showMenu, setShowMenu] = useState(false);
-  const [showViewport, setShowViewport] = useState(false);
+  const router = useRouter();
+  const showMenu = Layout.hasAdminMenu(pathname);
+  const [authorizedPath, setAuthorizedPath] = useState<string | null>(null);
+  const [previousPath, setPreviousPath] = useState(pathname);
+  if (previousPath !== pathname) {
+    setPreviousPath(pathname);
+    setAuthorizedPath(null);
+  }
+  const showViewport = !showMenu || authorizedPath === pathname;
 
   useEffect(() => {
-    setShowMenu(Layout.hasAdminMenu(pathname));
-    setShowViewport(!Layout.hasAdminMenu(pathname));
-  }, [pathname]);
-
-  useEffect(() => {
+    let active = true;
     const authValid = async () => {
       const isAuth = await Auth.isAuth();
-      setShowViewport(Layout.isAdmin(pathname) && isAuth);
+      if (active) {
+        setAuthorizedPath(Layout.isAdmin(pathname) && isAuth ? pathname : null);
+        if (!isAuth) {
+          router.push("/admin/login");
+          router.refresh();
+        }
+      }
     };
     if (showMenu) {
       authValid();
     }
-  }, [showMenu, pathname]);
+    return () => {
+      active = false;
+    };
+  }, [showMenu, pathname, router]);
 
   const viewportClass = showMenu ? "viewport with-menu" : "viewport";
   return (

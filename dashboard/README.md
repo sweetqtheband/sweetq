@@ -16,6 +16,12 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+Run `pnpm lint` to check the dashboard with ESLint and Next.js Core Web Vitals.
+ESLint 10 requires Node.js 22.13 or newer in the 22.x line, or Node.js 24+.
+The lint command currently completes without errors or warnings.
+Some Next.js ESLint plugins have not yet declared support for ESLint 10 in
+their peer dependencies; check their compatibility when updating dependencies.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
@@ -77,6 +83,62 @@ servidor; si faltan las tres, OAuth permanece desactivado.
 El Dockerfile copia `.env.production` en la imagen: protege el acceso a la
 imagen y al archivo del VPS.
 
+### Conexión de Gmail desde el MCP
+
+En **Settings → Environments → production → Secrets** se han de configurar
+`GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET` y
+`GMAIL_OAUTH_ENCRYPTION_KEY`. El ID y secreto corresponden al cliente OAuth
+existente del bot; la clave debe ser aleatoria y persistente, de 32 bytes en
+base64url. Las configuraciones locales ignoradas ya contienen una clave; copia
+el valor al secreto de GitHub sin compartirlo en el chat y conserva una copia
+segura. No generes una nueva en cada despliegue: al cambiarla no se podrá
+descifrar el token existente. Los workflows rechazan reemplazar una clave
+existente por otra diferente. `MCP_OAUTH_ISSUER` debe ser el origen HTTPS
+público sin barra final.
+
+En Google Cloud, habilita Gmail API y registra exactamente
+`<MCP_OAUTH_ISSUER>/api/email/gmail/oauth/callback` como URI de redirección
+autorizada del cliente OAuth del bot. Comprueba también la pantalla de
+consentimiento y, si está en pruebas, los usuarios de prueba. Google puede
+caducar los refresh tokens de aplicaciones externas en pruebas a los siete días.
+
+Una vez configurado y desplegado con autorización:
+
+1. Invoca `email_connect_gmail` mediante el MCP existente y abre en privado
+   la URL devuelta. Caduca a los diez minutos y no debe compartirse.
+2. Autoriza la cuenta `sweetqtheband@gmail.com`. El cliente solicita
+   `https://mail.google.com/`: concede acceso completo, incluida modificación
+   y eliminación, aunque la sincronización prevista sea de lectura.
+3. La aplicación comprueba la cuenta y el permiso recibido y guarda el refresh
+   token cifrado en `emailSyncState`. `email_get_gmail_status` informa si hay
+   una conexión guardada; no comprueba si Google la ha revocado posteriormente.
+
+El código de autorización y el estado aparecen temporalmente en la URL de
+callback. Configura Nginx para no registrar esa URL ni sus parámetros en logs
+de acceso; revisa también los logs del proxy y del proveedor. No incluyas
+credenciales ni URLs de autorización en tickets o conversaciones.
+
+Desde `dashboard`, ejecuta `pnpm gmail:import-token` con el MongoDB local del
+bot disponible. El comando usa el último registro Google de la colección
+`SweetQ.codes`, comprueba que las credenciales de cliente coincidan y copia el
+refresh token a `.env.local` sin mostrarlo. No inicia una autorización ni
+sobrescribe un token existente. Si el registro o token no existen, termina con
+un error sin modificar el entorno. **Es una herramienta de diagnóstico
+anterior:** el login MCP utiliza el token cifrado en MongoDB y no consume
+`GMAIL_OAUTH_REFRESH_TOKEN`. El token importado no se verifica contra Google.
+
+Los workflows permiten dejar Gmail sin configurar. Si se configura uno solo
+del par de credenciales, o se introducen caracteres incompatibles con el
+formato de entorno, fallan antes de conectarse al servidor. Si el archivo de producción ya contiene
+un valor de Gmail que falta en GitHub, los workflows se detienen antes de
+sobrescribirlo. Las credenciales y el token no deben guardarse en Git ni
+compartirse en logs. El Dockerfile actual incorpora
+`.env.production` a la imagen, por lo que también incorpora estos secretos:
+protege el acceso a la imagen, a su caché y al archivo en el VPS.
+
+La sincronización y renovación de acceso aún no están implementadas. La
+conexión no activa por sí sola el seguimiento ni envía correo.
+
 Nginx debe servir HTTPS y enviar `Authorization`, y las rutas
 `/.well-known/`, `/api/oauth/`, `/jwks` y `/api/mcp` a Next.js. Retira
 cualquier bloqueo temporal de `/api/oauth/authorize` o `/api/mcp`. Comprueba:
@@ -111,6 +173,26 @@ OAUTH_TEST_MONGO_URI=mongodb://127.0.0.1:37139 node --test __tests__/oauth-produ
 La prueba crea y elimina una base y un usuario de prueba: no apuntes
 `OAUTH_TEST_MONGO_URI` a la base de producción. Simula los documentos y
 claves del cliente ChatGPT; no sustituye la prueba con ChatGPT real.
+
+### Duración de la autorización MCP
+
+Las credenciales MCP son compartidas por las herramientas del servidor; no hay
+credenciales independientes por canal. El nombre histórico del scope OAuth
+`instagram:read` se mantiene por compatibilidad y no representa un permiso
+limitado a lectura: el MCP ya incluye herramientas de modificación y podrá
+incorporar seguimiento de correo.
+
+Los nuevos tokens OAuth de acceso duran 31 días. Cuando el cliente admita
+`refresh_token`, el servidor entrega un token de renovación que dura 90 días
+y rota al utilizarse; la concesión tiene un límite de 180 días desde su
+creación. La renovación depende de que el cliente la solicite; las consultas
+al MCP no prolongan por sí solas la vida del token. Los tokens ya emitidos
+conservan su caducidad original. El bearer token `MCP_READ_TOKEN` no tiene
+caducidad automática: se revoca cambiando o eliminando el secreto.
+
+Estos plazos más largos aumentan el impacto de una filtración. Protege las
+credenciales y revócalas si se comprometen; puede requerirse volver a
+autorizar al caducar la concesión o si el cliente no renueva.
 
 ### ✨ What's New
 

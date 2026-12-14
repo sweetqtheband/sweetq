@@ -7,6 +7,7 @@ import { WindowContext } from "@/app/context";
 import { Close } from "@carbon/react/icons";
 import { renderItem } from "@/app/renderItem";
 import { Tooltip } from "@carbon/react";
+import { useMounted } from "@/app/hooks/mounted";
 
 export default function PanelComponent({
   children,
@@ -32,14 +33,20 @@ export default function PanelComponent({
   onAction?: Function;
 }>) {
   const windowState = useContext(WindowContext);
+  const mounted = useMounted();
   const [isOpen, setIsOpen] = useState(false);
-  const [isResizing, setIsResizing] = useState(windowState?.resizing);
+  const [previous, setPrevious] = useState<{ children: React.ReactNode | null; forceClose: boolean }>({
+    children: null,
+    forceClose: false,
+  });
+  if (previous.children !== children || previous.forceClose !== forceClose) {
+    setPrevious({ children, forceClose });
+    if (forceClose && previous.forceClose !== forceClose) setIsOpen(false);
+    else if (previous.children !== children) setIsOpen(!!children);
+  }
+  const isResizing = windowState?.resizing ?? false;
   const animatedRef = useRef<HTMLDivElement>(null);
-  const [icon, setIcon] = useState<any>(null);
-
-  useEffect(() => {
-    setIsOpen(!!children);
-  }, [children]);
+  const icon = typeof actionIcon === "string" ? renderItem({ type: actionIcon }) : null;
 
   useEffect(() => {
     if (forceClose) {
@@ -55,20 +62,16 @@ export default function PanelComponent({
       if (element) {
         element.addEventListener("transitionend", handleAnimationEnd);
       }
-      setIsOpen(false);
+      return () => element?.removeEventListener("transitionend", handleAnimationEnd);
     }
   }, [forceClose, onClose]);
-
-  useEffect(() => {
-    setIsResizing(windowState?.resizing ?? false);
-  }, [windowState]);
 
   const classes =
     className +
     " " +
     getClasses({
       panel: true,
-      open: isOpen,
+      open: mounted && isOpen,
       [from]: true,
       "no-overlay": !overlay,
       resizing: isResizing,
@@ -94,10 +97,6 @@ export default function PanelComponent({
     setIsOpen(false);
   };
 
-  useEffect(() => {
-    const i = typeof actionIcon === "string" ? renderItem({ type: actionIcon }) : null;
-    setIcon(i);
-  }, [actionIcon]);
   return (
     <div className={classes} ref={animatedRef}>
       {overlay && actionLabel ? <div className="panel-overlay"></div> : null}

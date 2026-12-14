@@ -20,9 +20,7 @@ interface ImportsViewProps {
 export default function ImportsView({ translations, followers, followings }: ImportsViewProps) {
 
     const [files, setFiles] = useState<Record<string, any[]>>({ file: [] });
-    const [ready, setReady] = useState<boolean>(false);
     const [uploading, setUploading] = useState<boolean>(false);
-    const [removing, setRemoving] = useState<boolean>(false);
     const [formState, setFormState] = useState<Record<string, any>>({});
     const [importLog, setImportLog] = useState<string[]>([]);
     const [percentage, setPercentage] = useState<number>(0);
@@ -75,43 +73,18 @@ export default function ImportsView({ translations, followers, followings }: Imp
         parseFiles();
     }, [files, parseHTML]);
 
-    // Effect para calcular las diferencias cuando se completa la carga
-    useEffect(() => {
-        if (!uploading &&
-            formState.followers && formState.followers.length > 0 &&
-            formState.following && formState.following.length > 0) {
-            const followersDifference = followers?.filter((item: string) => !formState.followers.includes(item));
-            const followingDifference = followings?.filter((item: string) => !formState.following.includes(item));
-            const notFollowingAndFollowing = followings?.filter((item: string) => !followers?.includes(item));
-            setFormState((prevState: Record<string, any>) => ({
-                ...prevState,
-                followersDifference,
-                followingDifference,
-                notFollowingAndFollowing,
-            }));
-            setReady(true);
-        }
-    }, [uploading, formState.followers, formState.following, followers, followings]);
-
-    // Effect separado para limpiar estado cuando se remueve un archivo
-    useEffect(() => {
-        if (removing) {
-            setReady(false);
-            setFormState((prevState: Record<string, any>) => ({
-                ...prevState,
-                followers: [],
-                following: [],
-                followersDifference: [],
-                followingDifference: [],
-                notFollowingAndFollowing: [],
-            }));
-            // Resetear el flag de removing después de la limpieza
-            setRemoving(false);
-        }
-    }, [removing]);
+    const ready = !uploading && !!formState.followers?.length && !!formState.following?.length;
+    const followersDifference = useMemo(() => ready
+        ? followers?.filter((item: string) => !formState.followers.includes(item))
+        : [], [ready, followers, formState]);
+    const followingDifference = useMemo(() => ready
+        ? followings?.filter((item: string) => !formState.following.includes(item))
+        : [], [ready, followings, formState]);
+    const notFollowingAndFollowing = useMemo(() => ready
+        ? followings?.filter((item: string) => !followers?.includes(item))
+        : [], [ready, followings, followers]);
 
     const onRemoveFileHandler = useCallback((field: string, fileObj: Record<string, any>) => {
-        setRemoving(true);
         setFiles((prevFiles) => {
             const updatedFiles = { ...prevFiles };
             const index = updatedFiles[field].findIndex(
@@ -126,6 +99,8 @@ export default function ImportsView({ translations, followers, followings }: Imp
         setFormState((prevFormState: Record<string, any>) => {
             const newFormState = { ...prevFormState };
             delete newFormState[field];
+            newFormState.followers = [];
+            newFormState.following = [];
             return newFormState;
         });
     }, []);
@@ -150,11 +125,11 @@ export default function ImportsView({ translations, followers, followings }: Imp
             { label: translations?.chart.import.currentFollowings, value: followings?.length || 0 },
             { label: translations?.chart.import.newFollowers, value: formState.followers?.length || 0 },
             { label: translations?.chart.import.newFollowings, value: formState.following?.length || 0 },
-            { label: translations?.chart.import.followersDifference, value: formState.followersDifference?.length || 0 },
-            { label: translations?.chart.import.followingDifference, value: formState.followingDifference?.length || 0 },
-            { label: translations?.chart.import.notFollowingAndFollowing, value: formState.notFollowingAndFollowing?.length || 0 },
+            { label: translations?.chart.import.followersDifference, value: followersDifference?.length || 0 },
+            { label: translations?.chart.import.followingDifference, value: followingDifference?.length || 0 },
+            { label: translations?.chart.import.notFollowingAndFollowing, value: notFollowingAndFollowing?.length || 0 },
         ],
-    }), [translations, followers?.length, followings?.length, formState.followers?.length, formState.following?.length, formState.followersDifference?.length, formState.followingDifference?.length, formState.notFollowingAndFollowing?.length]);
+    }), [translations, followers, followings, formState, followersDifference, followingDifference, notFollowingAndFollowing]);
 
 
     const progressBarData = useMemo(() => ({
@@ -219,8 +194,8 @@ export default function ImportsView({ translations, followers, followings }: Imp
             sameFollowings: formState.following.filter((item: string) => followings?.includes(item)),
             newFollowers: formState.followers.filter((item: string) => !followers?.includes(item)),
             newFollowings: formState.following.filter((item: string) => !followings?.includes(item)),
-            unfollow: formState.followersDifference,
-            notFollowing: formState.followingDifference
+            unfollow: followersDifference,
+            notFollowing: followingDifference
         }
 
         const importId = await Imports.onSave(obj);

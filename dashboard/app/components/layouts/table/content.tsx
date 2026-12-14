@@ -91,7 +91,6 @@ function ListTableContent({
 
   // Memoize stable values
   const tableId = useMemo(() => uuid(), []);
-  const tableRef = useRef<HTMLDivElement>(null);
 
   // Memoize computed values
   const tableRows = useMemo(
@@ -106,8 +105,12 @@ function ListTableContent({
   const { isNavigating, finishNavigation } = useNavigation();
   const [internalState, setInternalState] = useState<Record<string, any>>({});
   const [formState, setFormState] = useState<Record<string, any>>({});
-  const [filtering, setFiltering] = useState<boolean>(false);
+  const filtering = Object.keys(filters).some((filterName) =>
+    internalState[filterName] &&
+    Object.values(internalState[filterName]).some(Boolean)
+  );
   const [fromFilter, setFromFilter] = useState<boolean>(false);
+  if (!fromFilter && Object.keys(formState).length > 0) setFromFilter(true);
   const processFiltersRef = useRef<(() => void) | null>(null);
   const finishNavigationRef = useRef<(() => void) | null>(null);
   const previousFormStateRef = useRef<string>("");
@@ -175,19 +178,6 @@ function ListTableContent({
 
   useTableRenderComplete(tableId, handleTableRenderComplete);
 
-  useEffect(() => {
-    setFiltering(
-      Object.keys(filters).reduce((isFiltering, filterName) => {
-        if (internalState[filterName]) {
-          if (Object.values(internalState[filterName]).filter((value) => value).length) {
-            return true;
-          }
-        }
-        return isFiltering;
-      }, false)
-    );
-  }, [internalState, filters]);
-
   const renderCell = useCallback(
     (row: Record<string, any>, field: Record<string, any>, item: Record<string, any>) => {
       if (field.value) {
@@ -237,7 +227,6 @@ function ListTableContent({
           }
 
           return (
-            // eslint-disable-next-line @next/next/no-img-element
             <Image
               src={value}
               alt={row.id}
@@ -486,35 +475,13 @@ function ListTableContent({
       previousFromFilterRef.current = fromFilter;
     }
 
-    if (!fromFilter && Object.keys(formState).length > 0) {
-      setFromFilter(true);
+    if (fromFilter && !isNavigating) {
+      // We are gonna control idle state manually
+      processFiltersRef.current?.();
     } else {
-      if (fromFilter && !isNavigating) {
-        // We are gonna control idle state manually
-        processFiltersRef.current?.();
-      } else {
-        finishNavigationRef.current?.();
-      }
+      finishNavigationRef.current?.();
     }
   }, [formState, fromFilter, isNavigating]);
-
-  useEffect(() => {
-    if (tableRef?.current && !fromFilter) {
-      const filterValues = Object.keys(filters).reduce((acc: Record<string, any>, filterName) => {
-        if (!formState[filterName] && filters[filterName]?.value) {
-          acc[filterName] = filters[filterName].value;
-        }
-        return acc;
-      }, {});
-
-      if (Object.keys(filterValues).length > 0) {
-        setFormState((prevState) => ({
-          ...prevState,
-          ...filterValues,
-        }));
-      }
-    }
-  }, [tableRef, filters, formState, fromFilter]);
 
   const handleFilter = useCallback(
     (field: any, value: any) => {

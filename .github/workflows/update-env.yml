@@ -12,15 +12,37 @@ jobs:
       MCP_OAUTH_ISSUER: ${{ vars.MCP_OAUTH_ISSUER }}
       MCP_OAUTH_COOKIE_KEY: ${{ secrets.MCP_OAUTH_COOKIE_KEY }}
       MCP_OAUTH_JWKS: ${{ secrets.MCP_OAUTH_JWKS }}
+      GMAIL_OAUTH_CLIENT_ID: ${{ secrets.GMAIL_OAUTH_CLIENT_ID }}
+      GMAIL_OAUTH_CLIENT_SECRET: ${{ secrets.GMAIL_OAUTH_CLIENT_SECRET }}
+      GMAIL_OAUTH_REFRESH_TOKEN: ${{ secrets.GMAIL_OAUTH_REFRESH_TOKEN }}
+      GMAIL_OAUTH_ENCRYPTION_KEY: ${{ secrets.GMAIL_OAUTH_ENCRYPTION_KEY }}
 
     steps:
+      - name: Validar configuración OAuth de Gmail
+        shell: bash
+        run: |
+          set -e
+          for value in "$GMAIL_OAUTH_CLIENT_ID" "$GMAIL_OAUTH_CLIENT_SECRET" "$GMAIL_OAUTH_REFRESH_TOKEN"; do
+            case "$value" in
+              *[!A-Za-z0-9._~+/=-]*) echo "OAuth Gmail contiene caracteres no admitidos." >&2; exit 1 ;;
+            esac
+          done
+          if [ -n "$GMAIL_OAUTH_ENCRYPTION_KEY" ] && [[ ! "$GMAIL_OAUTH_ENCRYPTION_KEY" =~ ^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$ ]]; then
+            echo "La clave de cifrado Gmail debe tener 32 bytes en base64url." >&2
+            exit 1
+          fi
+          if { [ -n "$GMAIL_OAUTH_CLIENT_ID" ] && [ -z "$GMAIL_OAUTH_CLIENT_SECRET" ]; } ||
+             { [ -z "$GMAIL_OAUTH_CLIENT_ID" ] && [ -n "$GMAIL_OAUTH_CLIENT_SECRET$GMAIL_OAUTH_REFRESH_TOKEN" ]; }; then
+            echo "OAuth Gmail: configura el ID y secreto de cliente juntos; el token requiere ambos." >&2
+            exit 1
+          fi
       - name: Conectar al VPS y actualizar archivo .env
         uses: appleboy/ssh-action@master
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: MCP_OAUTH_ISSUER,MCP_OAUTH_COOKIE_KEY,MCP_OAUTH_JWKS
+          envs: MCP_OAUTH_ISSUER,MCP_OAUTH_COOKIE_KEY,MCP_OAUTH_JWKS,GMAIL_OAUTH_CLIENT_ID,GMAIL_OAUTH_CLIENT_SECRET,GMAIL_OAUTH_REFRESH_TOKEN,GMAIL_OAUTH_ENCRYPTION_KEY
           script: |
             set -e
             if [ -n "$MCP_OAUTH_ISSUER$MCP_OAUTH_COOKIE_KEY$MCP_OAUTH_JWKS" ] &&
@@ -29,6 +51,25 @@ jobs:
               exit 1
             fi
             cd /var/www/sweetq/dashboard
+            if [ -f .env.production ]; then
+              if { [ -z "$GMAIL_OAUTH_CLIENT_ID" ] && grep -q '^GMAIL_OAUTH_CLIENT_ID=.' .env.production; } ||
+                 { [ -z "$GMAIL_OAUTH_CLIENT_SECRET" ] && grep -q '^GMAIL_OAUTH_CLIENT_SECRET=.' .env.production; } ||
+                 { [ -z "$GMAIL_OAUTH_REFRESH_TOKEN" ] && grep -q '^GMAIL_OAUTH_REFRESH_TOKEN=.' .env.production; } ||
+                 { [ -z "$GMAIL_OAUTH_ENCRYPTION_KEY" ] && grep -q '^GMAIL_OAUTH_ENCRYPTION_KEY=.' .env.production; }; then
+                echo "OAuth Gmail: configura los secretos existentes en GitHub antes de sustituir .env.production." >&2
+                exit 1
+              fi
+              while IFS= read -r line || [ -n "$line" ]; do
+                case "$line" in
+                  GMAIL_OAUTH_ENCRYPTION_KEY=?*)
+                    if [ "${line#GMAIL_OAUTH_ENCRYPTION_KEY=}" != "$GMAIL_OAUTH_ENCRYPTION_KEY" ]; then
+                      echo "OAuth Gmail: la clave de cifrado no coincide con la existente; no se sustituirá." >&2
+                      exit 1
+                    fi
+                    ;;
+                esac
+              done < .env.production
+            fi
             umask 077
             {
               echo "MONGODB_URI=${{ secrets.MONGODB_URI }}"
@@ -52,6 +93,10 @@ jobs:
               echo "PLACES_API_KEY=${{ secrets.PLACES_API_KEY }}"
               echo "MCP_READ_TOKEN=${{ secrets.MCP_READ_TOKEN }}"
               echo "INSTAGRAM_SYNC_ADMIN_TOKEN=${{ secrets.INSTAGRAM_SYNC_ADMIN_TOKEN }}"
+              printf "GMAIL_OAUTH_CLIENT_ID=%s\n" "$GMAIL_OAUTH_CLIENT_ID"
+              printf "GMAIL_OAUTH_CLIENT_SECRET=%s\n" "$GMAIL_OAUTH_CLIENT_SECRET"
+              printf "GMAIL_OAUTH_REFRESH_TOKEN=%s\n" "$GMAIL_OAUTH_REFRESH_TOKEN"
+              printf "GMAIL_OAUTH_ENCRYPTION_KEY=%s\n" "$GMAIL_OAUTH_ENCRYPTION_KEY"
               echo "NODE_ENV=${{ vars.NODE_ENV }}"
               echo "NEXT_PUBLIC_URL=${{ vars.NEXT_PUBLIC_URL }}"
               echo "NEXT_PUBLIC_API_URI=${{ vars.NEXT_PUBLIC_API_URI }}"

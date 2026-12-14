@@ -59,7 +59,14 @@ export default function SelectComponent({
   const [show, setShow] = useState(false);
   const [keyNav, setKeyNav] = useState(false);
   const [direction, setDirection] = useState<string | null>(null);
-  const [selectedOption, setSelectedOption] = useState<Option | null>(null);
+  const [selectedOption, setSelectedOption] = useState<Option | null>(
+    () => items.find((item) => item.value === selected) ?? null
+  );
+  const [previousSelection, setPreviousSelection] = useState({ items, selected });
+  if (previousSelection.items !== items || previousSelection.selected !== selected) {
+    setPreviousSelection({ items, selected });
+    setSelectedOption(items.find((item) => item.value === selected) ?? null);
+  }
   const [search, setSearch] = useState<string>("");
 
   const onClickHandler = (e: any) => {
@@ -107,19 +114,22 @@ export default function SelectComponent({
   const windowClick = useContext(WindowContext);
   const filterContext = useContext(FilterContext);
 
-  useEffect(() => {
-    if (filterContext.open && filterContext.field !== field) {
-      setShow(false);
-    }
-  }, [filterContext, field]);
-
-  useEffect(() => {
-    if (windowClick.open) {
-      setShow(false);
-    }
-  }, [windowClick]);
+  const [previousCloseInputs, setPreviousCloseInputs] = useState({ filterContext, field, windowClick });
+  if (previousCloseInputs.filterContext !== filterContext || previousCloseInputs.field !== field ||
+      previousCloseInputs.windowClick !== windowClick) {
+    const filterChanged = previousCloseInputs.filterContext !== filterContext || previousCloseInputs.field !== field;
+    const windowChanged = previousCloseInputs.windowClick !== windowClick;
+    setPreviousCloseInputs({ filterContext, field, windowClick });
+    if ((filterChanged && filterContext.open && filterContext.field !== field) ||
+        (windowChanged && windowClick.open)) setShow(false);
+  }
 
   const [focused, setFocused] = useState(-1);
+  const [previousSearch, setPreviousSearch] = useState({ search, items });
+  if (previousSearch.search !== search || previousSearch.items !== items) {
+    setPreviousSearch({ search, items });
+    if (search) setFocused(items.findIndex((item) => item?.name?.toLowerCase().includes(search)));
+  }
 
   const onKeyDownHandler = (e: any) => {
     if (e.key !== "Tab") {
@@ -165,12 +175,6 @@ export default function SelectComponent({
 
   // SEARCH
 
-  useEffect(() => {
-    if (search) {
-      setFocused(items.findIndex((item) => item?.name?.toLowerCase().includes(search)));
-    }
-  }, [search, items]);
-
   const cleanSearch = () => {
     setSearch("");
   };
@@ -189,10 +193,6 @@ export default function SelectComponent({
     }
     setKeyNav(false);
   };
-
-  useEffect(() => {
-    setSelectedOption(items.find((item) => item.value === selected) as Option);
-  }, [selected, items]);
 
   useEffect(() => {
     if (ulRef.current !== null && focused >= 0) {

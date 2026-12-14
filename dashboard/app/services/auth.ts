@@ -114,8 +114,9 @@ export const Auth = {
   async logout() {
     Auth._isAuth = false;
     Auth.user = null;
+    Auth.token = "";
+    axios.cache.clear();
     Storage.remove("user", STORAGE.COOKIES);
     Storage.remove("auth-token", STORAGE.COOKIES);
-    location.href = "/admin/login";
   },
 };

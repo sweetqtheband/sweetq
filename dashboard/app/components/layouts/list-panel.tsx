@@ -1,7 +1,7 @@
 "use client";
 
 import { Panel } from "@/app/components";
-import React, { useEffect, useMemo, useRef, useState, useCallback, Fragment } from "react";
+import React, { useEffect, useMemo, useState, useCallback, Fragment } from "react";
 import { Accordion, AccordionItem, Button, Form, Heading, Section, Stack } from "@carbon/react";
 import { renderField } from "@/app/render";
 import {
@@ -64,7 +64,9 @@ function ListPanel({
   const { replace } = useRouter();
   const params = useMemo(() => new URLSearchParams(searchParams), [searchParams]);
 
-  const [action, setAction] = useState<string | null>(null);
+  const action = actionIcon && typeof checkAction === "function" && checkAction(data)
+    ? actionIcon
+    : null;
 
   // Memoize computed default values
   const defaultIsInitialized = useMemo(
@@ -105,74 +107,55 @@ function ListPanel({
           }, {})
         : {}),
     }),
-    [fields?.search]
+    [fields]
   );
 
   const [searchState, setSearchState] = useState(initialSearchState);
 
   const [files, setFiles] = useState<Record<string, any[]>>(defaultSetFiles);
 
-  // Memoize refs object
-  const fieldRefs = useRef<Record<string, React.RefObject<any>>>({});
+  const fieldRefs = useMemo(
+    () => Object.fromEntries(
+      Object.keys(fields.types).map((field) => [field, React.createRef()])
+    ),
+    [fields.types]
+  );
 
-  // Initialize refs for each field
-  useMemo(() => {
-    Object.keys(fields.types).forEach((field: string) => {
-      if (!fieldRefs.current[field]) {
-        fieldRefs.current[field] = { current: null };
-      }
-    });
-  }, [fields.types]);
-
-  useEffect(() => {
-    if (data) {
-      const formData = Object.keys(fields.types).reduce(
-        (acc: Record<string, any>, field: string) => {
-          if (!isInitialized[field]) {
-            setIsInitialized((prev) => ({
-              ...prev,
-              [field]: true,
-            }));
-
-            acc[field] = data[field];
-
-            if (
-              [FIELD_TYPES.VIDEO_UPLOADER, FIELD_TYPES.IMAGE_UPLOADER].includes(fields.types[field])
-            ) {
-              if (!files[field]?.length && data[field]) {
-                setFiles((prev) => ({
-                  ...prev,
-                  [field]: [
-                    {
-                      id: data.id,
-                      file: {
-                        id: data.id,
-                        name: data[field],
-                        src: s3File(`${fields.options[field].path}/${data[field]}`),
-                      },
-                    },
-                  ],
-                }));
-              }
-            }
-          }
-          return acc;
-        },
-        {}
-      );
-
-      if (Object.keys(formData).length) {
-        setSearchState((prev) => ({
-          ...prev,
-          ...Object.keys(searchState).reduce((acc: Record<string, any>, field: string) => {
-            acc[field] = formData[field] !== undefined ? true : prev[field];
-            return acc;
-          }, {}),
-        }));
-        setFormState((prev: any) => ({ ...prev, ...formData, _id: data._id }));
+  const uninitializedFields = data
+    ? Object.keys(fields.types).filter((field) => !isInitialized[field])
+    : [];
+  if (uninitializedFields.length) {
+    const formData: Record<string, any> = {};
+    const initialized = { ...isInitialized };
+    const initialFiles = { ...files };
+    for (const field of uninitializedFields) {
+      initialized[field] = true;
+      formData[field] = data[field];
+      if (
+        [FIELD_TYPES.VIDEO_UPLOADER, FIELD_TYPES.IMAGE_UPLOADER].includes(fields.types[field]) &&
+        !files[field]?.length && data[field]
+      ) {
+        initialFiles[field] = [{
+          id: data.id,
+          file: {
+            id: data.id,
+            name: data[field],
+            src: s3File(`${fields.options[field].path}/${data[field]}`),
+          },
+        }];
       }
     }
-  }, [data, fields.types, fields.options, files, isInitialized, searchState]);
+    setIsInitialized(initialized);
+    setFiles(initialFiles);
+    setSearchState({
+      ...searchState,
+      ...Object.keys(searchState).reduce((acc: Record<string, any>, field: string) => {
+        acc[field] = formData[field] !== undefined ? true : searchState[field];
+        return acc;
+      }, {}),
+    });
+    setFormState((prev: any) => ({ ...prev, ...formData, _id: data._id }));
+  }
 
   // Search params effect
   useEffect(() => {
@@ -196,7 +179,6 @@ function ListPanel({
   const resetPanel = useCallback(() => {
     setFormState({});
     setInternalState({});
-    setAction(null);
     setOpen("");
     setFiles({ ...defaultSetFiles });
     setIsInitialized({ ...defaultIsInitialized });
@@ -225,7 +207,7 @@ function ListPanel({
     params,
     pathname,
     replace,
-    fields?.search,
+    fields,
     setOpen,
   ]);
 
@@ -281,7 +263,7 @@ function ListPanel({
 
       setFormState((prevState: Record<string, any>) => ({ ...prevState, ...newFormState }));
     },
-    [formState, fields?.search, searchState]
+    [formState, fields, searchState]
   );
 
   const onAddFileHandler = useCallback((field: string, uploadedFiles: any) => {
@@ -356,7 +338,7 @@ function ListPanel({
             pathname,
             renders,
             replace,
-            ref: fieldRefs.current[field],
+            ref: fieldRefs[field],
             onAddFileHandler,
             onInputHandler,
             onRemoveFileHandler,
@@ -385,6 +367,7 @@ function ListPanel({
       params,
       pathname,
       renders,
+      fieldRefs,
       replace,
       onAddFileHandler,
       onInputHandler,
@@ -422,7 +405,7 @@ function ListPanel({
         </Accordion>
       </Section>
     ),
-    [translations?.groups, renderFields]
+    [translations, renderFields]
   );
 
   const getContent = useCallback(
@@ -474,14 +457,6 @@ function ListPanel({
       onSaveHandler,
     ]
   );
-
-  useEffect(() => {
-    if (!action && actionIcon) {
-      if (typeof checkAction === "function") {
-        setAction(checkAction(data) ? actionIcon : null);
-      }
-    }
-  }, [action, data, actionIcon, checkAction]);
 
   // Memoize content to avoid recalculation
   const content = useMemo(

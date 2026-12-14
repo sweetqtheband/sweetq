@@ -22,8 +22,14 @@ export default function CityFilter({
   onChange?: Function;
   onSelect?: Function;
 }>) {
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState<Array<{ id: string | number }>>([]);
   const [selectedValue, setSelectedValue] = useState(selected);
+  const [previousSelection, setPreviousSelection] = useState({ items, selected });
+  if (previousSelection.items !== items || previousSelection.selected !== selected) {
+    setPreviousSelection({ items, selected });
+    const option = selected !== -1 ? items.find((item) => item.id === selected) : undefined;
+    if (option) setSelectedValue(option.id);
+  }
 
   const [selectItems, setSelectItems]: [Option[], Function] = useState([]);
 
@@ -43,18 +49,6 @@ export default function CityFilter({
     };
     getItems();
   }, [selectedState]);
-
-  useEffect(() => {
-    if (items.length > 0) {
-      let selectedOption: any = -1;
-      if (selected !== -1) {
-        selectedOption = items.find((item: any) => item.id === selected);
-        if (selectedOption) {
-          setSelectedValue(selectedOption.id);
-        }
-      }
-    }
-  }, [items, selected]);
 
   return (
     <Select
