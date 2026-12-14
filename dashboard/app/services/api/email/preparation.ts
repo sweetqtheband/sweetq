@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { load } from "cheerio";
 import sanitizeHtml from "sanitize-html";
 
@@ -11,9 +11,10 @@ type PreparationInput = {
     trackingBaseUrl?: string;
   };
   requested: { opens: boolean; clicks: boolean; links: string[] };
+  shortenLinks?: boolean;
 };
 
-type TrackedLink = { token: string; url: string };
+type TrackedLink = { token: string; url: string; shortSlug?: string };
 
 export class EmailPreparationError extends Error {}
 
@@ -38,13 +39,13 @@ export function isTrackableLink(raw: string, allowedLinks: string[], baseUrl: st
   )
     return false;
   const base = new URL(baseUrl);
-  if (url.origin === base.origin && url.pathname.startsWith("/api/email/tracking/")) return false;
   let path = url.pathname;
   try {
     for (let i = 0; i < 2; i++) path = decodeURIComponent(path);
   } catch {
     return false;
   }
+  if (url.origin === base.origin && /^\/+(?:s|api\/+email\/+tracking)(?:\/|$)/.test(path)) return false;
   return !sensitivePart.test(`${url.hostname}${path}`);
 }
 
@@ -155,10 +156,11 @@ export function prepareEmailHtml(input: PreparationInput, createToken: () => str
     $("a[href]").each((_, element) => {
       const href = $(element).attr("href");
       if (!href || !isTrackableLink(href, requestedLinks, base)) return;
-      const link = { token: createToken(), url: new URL(href).href };
+      const link: TrackedLink = { token: createToken(), url: new URL(href).href };
+      if (input.shortenLinks) link.shortSlug = `e${createHash("sha256").update(link.token).digest("base64url").slice(0, 16)}`;
       unmatched.delete(link.url);
       links.push(link);
-      $(element).attr("href", `${base}/api/email/tracking/click/${link.token}`);
+      $(element).attr("href", link.shortSlug ? `${base}/s/${link.shortSlug}` : `${base}/api/email/tracking/click/${link.token}`);
     });
   };
 
@@ -173,7 +175,8 @@ export function prepareEmailHtml(input: PreparationInput, createToken: () => str
   let text = input.text ?? load(cleanHtml, {}, false).text();
   for (const link of links) {
     const escaped = link.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    text = text.replace(new RegExp(`${escaped}(?=$|[\\s)\\],.!?;:])`, "g"), `${base}/api/email/tracking/click/${link.token}`);
+    const trackingUrl = link.shortSlug ? `${base}/s/${link.shortSlug}` : `${base}/api/email/tracking/click/${link.token}`;
+    text = text.replace(new RegExp(`${escaped}(?=$|[\\s)\\],.!?;:])`, "g"), trackingUrl);
   }
   return {
     html: $.html(),

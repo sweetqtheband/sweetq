@@ -80,6 +80,18 @@
     }
   }
 
+  &__email-row {
+    cursor: pointer;
+
+    .cds--btn {
+      gap: 0.5rem;
+    }
+  }
+
+  &__events {
+    padding: 1rem 0;
+  }
+
   &__actions {
     display: flex;
     flex-wrap: wrap;

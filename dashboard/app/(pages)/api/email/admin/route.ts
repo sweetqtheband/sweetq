@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/app/services/api/_db";
-import { authSvc } from "@/app/services/api/auth";
-import { userSvc } from "@/app/services/api/user";
-import { TOKENS, USER_PROFILES } from "@/app/constants";
+import { authorizeAdmin } from "@/app/services/api/admin-auth";
 import {
   EmailEventsInput, EmailListInput, EmailStatsInput, ensureEmailQueryIndexes,
   getEvents, getTrackedLinks, listEmails, getStats,
@@ -13,16 +11,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const jsonHeaders = { "Cache-Control": "no-store" };
-
-async function authorizeAdmin(request: NextRequest) {
-  if (!(await authSvc.isAuth(request, TOKENS.ACCESS))) return false;
-  const token = await authSvc.getTokenByAuth(request, TOKENS.ACCESS);
-  if (!token?._uid) return false;
-  const user = await userSvc.getById(String(token._uid));
-  if (!user) return false;
-  const parsedUser = await userSvc.parseUser(user);
-  return parsedUser.profile === USER_PROFILES.ADMIN;
-}
 
 export async function GET(request: NextRequest) {
   try {

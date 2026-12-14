@@ -99,7 +99,7 @@ export async function prepareEmail(
 
   const recipients = [...input.to, ...input.cc, ...input.bcc];
   const trackingSettings = {
-    trackingBaseUrl: process.env.EMAIL_TRACKING_BASE_URL ?? process.env.NEXT_PUBLIC_URL,
+    trackingBaseUrl: process.env.EMAIL_TRACKING_BASE_URL || process.env.NEXT_PUBLIC_URL,
   };
   const canonicalInput = {
     to: input.to,
@@ -127,6 +127,9 @@ export async function prepareEmail(
       recipients,
       settings: trackingSettings,
       requested: input.tracking,
+      shortenLinks: saved?.trackingReady
+        ? (saved.trackingLinks ?? []).every((link) => Boolean(link.shortSlug))
+        : true,
     }, () => savedTokens[tokenIndex++] ?? newToken());
     if (saved?.trackingReady && tokenIndex !== savedTokens.length) {
       throw new EmailWorkflowError("Stored tracking identifiers do not match this prepared email.");

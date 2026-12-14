@@ -8,7 +8,8 @@ import {
   Section,
   Tile,
 } from "@carbon/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight } from "@carbon/react/icons";
 import { Auth } from "@/app/services/auth";
 import "./page.scss";
 
@@ -135,10 +136,79 @@ export default function GmailView({ translations }: Readonly<{ translations: Rec
     }
   };
 
+  const toggleDetails = (email: EmailItem) => {
+    if (selectedEmail?._id === email._id) {
+      requestId.current++;
+      setSelectedEmail(null);
+      setEventsLoading(false);
+      return;
+    }
+    void showEvents(email);
+  };
+
   const percent = (value: number | null | undefined) =>
     value === null || value === undefined ? "—" : `${Math.round(value * 100)}%`;
   const date = (value?: string | null) => value ? new Date(value).toLocaleString() : "—";
   const recipientText = (email: EmailItem) => [...email.to, ...email.cc, ...email.bcc].join(", ");
+  const label = (prefix: string, value: string) => translations[`${prefix}_${value}`] ?? value;
+
+  const renderDetails = (email: EmailItem) => (
+    <tr id={`gmail-detail-${email._id}`}>
+      <td colSpan={6}>
+        <div className="gmail-dashboard__events">
+          <h2>{email.subject}</h2>
+          <p>{translations.resourceNote}</p>
+          {links.length ? (
+            <>
+              <h3>{translations.trackedLinks}</h3>
+              <div className="gmail-dashboard__table-wrap">
+                <table className="cds--data-table cds--data-table--compact">
+                  <thead><tr><th>URL</th><th>{translations.clicks}</th><th>{translations.lastClick}</th></tr></thead>
+                  <tbody>
+                    {links.map((link) => (
+                      <tr key={link.url}>
+                        <td>{link.url}</td>
+                        <td>{link.clicks}</td>
+                        <td>{date(link.lastClickedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : null}
+          <h3>{translations.events}</h3>
+          <div className="gmail-dashboard__table-wrap">
+            <table className="cds--data-table cds--data-table--compact">
+              <thead>
+                <tr>
+                  <th>{translations.eventType}</th>
+                  <th>{translations.occurredAt}</th>
+                  <th>{translations.reliability}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((event, index) => (
+                  <tr key={`${event.type}-${event.occurredAt}-${index}`}>
+                    <td>{label("event", event.type)}</td>
+                    <td>{date(event.occurredAt)}</td>
+                    <td>{event.reliability ? label("reliability", event.reliability) : "—"}</td>
+                  </tr>
+                ))}
+                {!events.length && !eventsLoading ? <tr><td colSpan={3}>{translations.noEvents}</td></tr> : null}
+              </tbody>
+            </table>
+          </div>
+          {eventsLoading ? <p>{translations.loading}</p> : null}
+          {eventCursor ? (
+            <Button kind="ghost" disabled={eventsLoading} onClick={() => void showEvents(email, eventCursor)}>
+              {translations.loadMore}
+            </Button>
+          ) : null}
+        </div>
+      </td>
+    </tr>
+  );
 
   return (
     <Section className="gmail-dashboard">
@@ -191,20 +261,32 @@ export default function GmailView({ translations }: Readonly<{ translations: Rec
                   </tr>
                 </thead>
                 <tbody>
-                  {emails.map((email) => (
-                    <tr key={email._id}>
-                      <td>
-                        <Button kind="ghost" size="sm" onClick={() => void showEvents(email)}>
-                          {email.subject || "—"}
-                        </Button>
-                      </td>
-                      <td>{recipientText(email)}</td>
-                      <td>{date(email.preparedAt)}</td>
-                      <td>{email.sendStatus}</td>
-                      <td>{email.openTrackingEnabled || email.openCount ? email.openCount ?? 0 : "—"}</td>
-                      <td>{email.clickTrackingEnabled || email.clickCount ? email.clickCount ?? 0 : "—"}</td>
-                    </tr>
-                  ))}
+                  {emails.map((email) => {
+                    const expanded = selectedEmail?._id === email._id;
+                    return (
+                      <Fragment key={email._id}>
+                        <tr className="gmail-dashboard__email-row" onClick={() => toggleDetails(email)}>
+                          <td>
+                            <Button
+                              kind="ghost"
+                              size="sm"
+                              aria-expanded={expanded}
+                              aria-controls={expanded ? `gmail-detail-${email._id}` : undefined}
+                            >
+                              {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+                              {email.subject || "—"}
+                            </Button>
+                          </td>
+                          <td>{recipientText(email)}</td>
+                          <td>{date(email.preparedAt)}</td>
+                          <td>{label("status", email.sendStatus)}</td>
+                          <td>{email.openTrackingEnabled || email.openCount ? email.openCount ?? 0 : "—"}</td>
+                          <td>{email.clickTrackingEnabled || email.clickCount ? email.clickCount ?? 0 : "—"}</td>
+                        </tr>
+                        {expanded ? renderDetails(email) : null}
+                      </Fragment>
+                    );
+                  })}
                   {!loading && !emails.length ? <tr><td colSpan={6}>{translations.noEmails}</td></tr> : null}
                 </tbody>
               </table>
@@ -220,61 +302,6 @@ export default function GmailView({ translations }: Readonly<{ translations: Rec
             ) : null}
           </Tile>
         </Column>
-        {selectedEmail ? (
-          <Column sm={4} md={8} lg={16}>
-            <Tile className="gmail-dashboard__events">
-              <h2>{selectedEmail.subject}</h2>
-              <p>{translations.resourceNote}</p>
-              {links.length ? (
-                <>
-                  <h3>{translations.trackedLinks}</h3>
-                  <div className="gmail-dashboard__table-wrap">
-                    <table className="cds--data-table cds--data-table--compact">
-                      <thead><tr><th>URL</th><th>{translations.clicks}</th><th>{translations.lastClick}</th></tr></thead>
-                      <tbody>
-                        {links.map((link) => (
-                          <tr key={link.url}>
-                            <td>{link.url}</td>
-                            <td>{link.clicks}</td>
-                            <td>{date(link.lastClickedAt)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              ) : null}
-              <h3>{translations.events}</h3>
-              <div className="gmail-dashboard__table-wrap">
-                <table className="cds--data-table cds--data-table--compact">
-                  <thead>
-                    <tr>
-                      <th>{translations.eventType}</th>
-                      <th>{translations.occurredAt}</th>
-                      <th>{translations.reliability}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {events.map((event, index) => (
-                      <tr key={`${event.type}-${event.occurredAt}-${index}`}>
-                        <td>{event.type}</td>
-                        <td>{date(event.occurredAt)}</td>
-                        <td>{event.reliability || "—"}</td>
-                      </tr>
-                    ))}
-                    {!events.length && !eventsLoading ? <tr><td colSpan={3}>{translations.noEvents}</td></tr> : null}
-                  </tbody>
-                </table>
-              </div>
-              {eventsLoading ? <p>{translations.loading}</p> : null}
-              {eventCursor ? (
-                <Button kind="ghost" disabled={eventsLoading} onClick={() => void showEvents(selectedEmail, eventCursor)}>
-                  {translations.loadMore}
-                </Button>
-              ) : null}
-            </Tile>
-          </Column>
-        ) : null}
       </Grid>
     </Section>
   );

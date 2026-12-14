@@ -56,7 +56,7 @@ export type EmailRecord = {
   trackingReady?: boolean;
   trackingRevoked?: boolean;
   openToken?: string;
-  trackingLinks?: Array<{ token: string; url: string }>;
+  trackingLinks?: Array<{ token: string; url: string; shortSlug?: string; shortActive?: boolean }>;
   openCount?: number;
   clickCount?: number;
   firstOpenedAt?: Date;
@@ -91,6 +91,10 @@ export async function ensureEmailIndexes(collection: Collection<EmailRecord>) {
     collection.createIndex(
       { "trackingLinks.token": 1 },
       { unique: true, partialFilterExpression: { "trackingLinks.token": { $type: "string" } } }
+    ),
+    collection.createIndex(
+      { "trackingLinks.shortSlug": 1 },
+      { unique: true, partialFilterExpression: { "trackingLinks.shortSlug": { $type: "string" } } }
     ),
   ]);
 }

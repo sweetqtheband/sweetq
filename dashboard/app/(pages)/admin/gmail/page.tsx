@@ -14,6 +14,10 @@ const keys = [
   "permissionRequired",
   "permissionExpired", "notAuthorized",
   "trackedLinks", "lastClick",
+  "status_prepared", "status_sent", "status_failed", "status_cancelled",
+  "status_unknown", "status_expired", "event_open", "event_click",
+  "reliability_low", "reliability_high", "reliability_unknown",
+  "reliability_possibly_automated",
 ] as const;
 
 export default async function GmailPage() {

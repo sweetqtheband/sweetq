@@ -1,0 +1,256 @@
+import { randomBytes } from "node:crypto";
+import { MongoServerError, type Collection, type Db, type Document } from "mongodb";
+import { UAParser } from "ua-parser-js";
+import { z } from "zod";
+import type { EmailRecord } from "./email/lifecycle";
+import { getTrackedLink } from "./email/tracking";
+import { isTrackableLink } from "./email/preparation";
+
+const slug = z.string().regex(/^[es][A-Za-z0-9_-]{16}$/);
+const destination = z.string().url().max(2048).superRefine((value, context) => {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    context.addIssue({ code: "custom", message: "URL is invalid." });
+    return;
+  }
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+    context.addIssue({ code: "custom", message: "URL must be HTTP(S) without credentials." });
+  }
+});
+
+export const ShortLinkCreateInput = z.object({ url: destination }).strict();
+export const ShortLinkUpdateInput = z.object({
+  slug,
+  url: destination.optional(),
+  active: z.boolean().optional(),
+}).strict().refine((value) => value.url !== undefined || value.active !== undefined, "Supply a destination or active state.");
+export const ShortLinkGetInput = z.object({ slug }).strict();
+export const ShortLinkListInput = z.object({
+  limit: z.number().int().min(1).max(100).default(25),
+  cursor: slug.optional(),
+}).strict();
+
+export type ShortLink = {
+  slug: string;
+  url: string;
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type Collections = {
+  links: Collection<ShortLink>;
+  emails: Collection<EmailRecord>;
+  events: Collection<Document>;
+  emailEvents: Collection<Document>;
+};
+
+export function shortLinkCollections(db: Db): Collections {
+  return {
+    links: db.collection<ShortLink>("shortLinks"),
+    emails: db.collection<EmailRecord>("emails"),
+    events: db.collection<Document>("shortLinkEvents"),
+    emailEvents: db.collection<Document>("emailEvents"),
+  };
+}
+
+export class ShortLinkError extends Error {}
+
+export function shortLinkBaseUrl() {
+  const value = process.env.EMAIL_TRACKING_BASE_URL || process.env.NEXT_PUBLIC_URL;
+  if (!value) throw new ShortLinkError("Public HTTPS origin is not configured.");
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new ShortLinkError("Public URL must be an HTTPS origin.");
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+    throw new ShortLinkError("Public URL must be an HTTPS origin.");
+  }
+  return parsed.origin;
+}
+
+function validateDestination(value: string) {
+  destination.parse(value);
+  const url = new URL(value);
+  const base = new URL(shortLinkBaseUrl());
+  if (url.origin === base.origin) {
+    let path = url.pathname;
+    try {
+      for (let i = 0; i < 2; i++) path = decodeURIComponent(path);
+    } catch {
+      throw new ShortLinkError("Destination URL contains invalid encoding.");
+    }
+    if (/^\/+(?:s|api\/+email\/+tracking)(?:\/|$)/.test(path)) {
+      throw new ShortLinkError("Short and tracking URLs cannot be used as destinations.");
+    }
+  }
+  return url.href;
+}
+
+export async function ensureShortLinkIndexes(c: Collections) {
+  await Promise.all([
+    c.links.createIndex({ slug: 1 }, { unique: true }),
+    c.events.createIndex({ slug: 1, occurredAt: -1 }),
+  ]);
+}
+
+export async function createShortLink(c: Collections, raw: unknown) {
+  const input = ShortLinkCreateInput.parse(raw);
+  const url = validateDestination(input.url);
+  await ensureShortLinkIndexes(c);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const now = new Date();
+    const link = { slug: `s${randomBytes(12).toString("base64url")}`, url, active: true, createdAt: now, updatedAt: now };
+    try {
+      await c.links.insertOne(link);
+      return { ...link, shortUrl: `${shortLinkBaseUrl()}/s/${link.slug}` };
+    } catch (error) {
+      if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
+    }
+  }
+  throw new ShortLinkError("Unable to allocate a unique short link.");
+}
+
+export async function findShortLink(c: Collections, value: string) {
+  const code = slug.parse(value);
+  if (code.startsWith("s")) {
+    const link = await c.links.findOne({ slug: code }, { projection: { _id: 0 } });
+    return link ? { ...link, source: "standalone" as const } : null;
+  }
+  const email = await c.emails.findOne({ "trackingLinks.shortSlug": code });
+  const link = email?.trackingLinks?.find((item) => item.shortSlug === code);
+  if (!email || !link) return null;
+  return {
+    slug: code, url: link.url, active: link.shortActive !== false,
+    createdAt: email.preparedAt, updatedAt: email.updatedAt, source: "email" as const,
+    emailId: email._id.toHexString(), subject: email.subject,
+  };
+}
+
+export async function updateShortLink(c: Collections, raw: unknown) {
+  const input = ShortLinkUpdateInput.parse(raw);
+  const url = input.url !== undefined ? validateDestination(input.url) : undefined;
+  const now = new Date();
+  if (input.slug.startsWith("s")) {
+    const result = await c.links.updateOne({ slug: input.slug }, {
+      $set: { ...(url !== undefined ? { url } : {}), ...(input.active !== undefined ? { active: input.active } : {}), updatedAt: now },
+    });
+    if (!result.matchedCount) throw new ShortLinkError("Short link not found.");
+  } else {
+    if (url && !isTrackableLink(url, [url], shortLinkBaseUrl())) {
+      throw new ShortLinkError("Email tracking destinations cannot contain sensitive data, queries or fragments.");
+    }
+    const result = await c.emails.updateOne(
+      { "trackingLinks.shortSlug": input.slug },
+      { $set: {
+        ...(url !== undefined ? { "trackingLinks.$.url": url } : {}),
+        ...(input.active !== undefined ? { "trackingLinks.$.shortActive": input.active } : {}),
+        updatedAt: now,
+      } }
+    );
+    if (!result.matchedCount) throw new ShortLinkError("Short link not found.");
+  }
+  return findShortLink(c, input.slug);
+}
+
+export async function listShortLinks(c: Collections, raw: unknown) {
+  const input = ShortLinkListInput.parse(raw);
+  const after = input.cursor ? { $gt: input.cursor } : { $exists: true };
+  const [standalone, emailLinks] = await Promise.all([
+    c.links.find({ slug: after }, { projection: { _id: 0 } }).sort({ slug: 1 }).limit(input.limit + 1).toArray(),
+    c.emails.aggregate<{ slug: string; url: string; active: boolean; createdAt: Date; updatedAt: Date; emailId: string; subject: string }>([
+      { $match: { "trackingLinks.shortSlug": after } },
+      { $unwind: "$trackingLinks" },
+      { $match: { "trackingLinks.shortSlug": after } },
+      { $project: {
+        _id: 0, slug: "$trackingLinks.shortSlug", url: "$trackingLinks.url",
+        active: { $ne: ["$trackingLinks.shortActive", false] },
+        createdAt: "$preparedAt", updatedAt: 1, emailId: { $toString: "$_id" }, subject: 1,
+      } },
+      { $sort: { slug: 1 } }, { $limit: input.limit + 1 },
+    ]).toArray(),
+  ]);
+  const all = [
+    ...standalone.map((item) => ({ ...item, source: "standalone" as const })),
+    ...emailLinks.map((item) => ({ ...item, source: "email" as const })),
+  ].sort((a, b) => a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
+  const items = all.slice(0, input.limit).map((item) => ({ ...item, shortUrl: `${shortLinkBaseUrl()}/s/${item.slug}` }));
+  return { items, has_more: all.length > input.limit, next_cursor: all.length > input.limit ? items[items.length - 1].slug : null };
+}
+
+export async function getShortLinkStats(c: Collections, value: string) {
+  const link = await findShortLink(c, value);
+  if (!link) throw new ShortLinkError("Short link not found.");
+  await ensureShortLinkIndexes(c);
+  const [stats] = await c.events.aggregate<{
+    totals: Array<{ clicks: number; firstClick: Date; lastClick: Date }>;
+    devices: Array<{ _id: string; count: number }>;
+    referrers: Array<{ _id: string; count: number }>;
+    days: Array<{ _id: string; count: number }>;
+  }>([
+    { $match: { slug: link.slug } },
+    { $facet: {
+      totals: [{ $group: { _id: null, clicks: { $sum: 1 }, firstClick: { $min: "$occurredAt" }, lastClick: { $max: "$occurredAt" } } }],
+      devices: [{ $group: { _id: "$device", count: { $sum: 1 } } }, { $sort: { count: -1, _id: 1 } }],
+      referrers: [{ $group: { _id: "$referrer", count: { $sum: 1 } } }, { $sort: { count: -1, _id: 1 } }, { $limit: 101 }],
+      days: [{ $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$occurredAt", timezone: "UTC" } }, count: { $sum: 1 } } }, { $sort: { _id: -1 } }],
+    } },
+  ]).toArray();
+  return {
+    link: { ...link, shortUrl: `${shortLinkBaseUrl()}/s/${link.slug}` },
+    clicks: stats?.totals[0]?.clicks ?? 0,
+    firstClick: stats?.totals[0]?.firstClick ?? null,
+    lastClick: stats?.totals[0]?.lastClick ?? null,
+    devices: stats?.devices ?? [],
+    referrers: (stats?.referrers ?? []).slice(0, 100),
+    referrersTruncated: (stats?.referrers.length ?? 0) > 100,
+    days: stats?.days ?? [],
+  };
+}
+
+function clickMetadata(headers: Headers) {
+  const parser = new UAParser((headers.get("user-agent") ?? "").slice(0, 1024));
+  const deviceType = parser.getDevice().type;
+  const device = deviceType === "mobile" || deviceType === "tablet" ? deviceType : deviceType ? "other" : "desktop_or_unknown";
+  let referrer = "direct_or_unknown";
+  const value = headers.get("referer");
+  if (value && value.length <= 2048) {
+    try {
+      const url = new URL(value);
+      if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) referrer = url.hostname;
+    } catch {
+      referrer = "direct_or_unknown";
+    }
+  }
+  return { device, referrer };
+}
+
+export async function resolveShortLink(c: Collections, value: string, headers: Headers) {
+  const code = slug.parse(value);
+  const occurredAt = new Date();
+  if (code.startsWith("s")) {
+    const link = await c.links.findOne({ slug: code, active: true });
+    if (!link) return null;
+    const url = validateDestination(link.url);
+    await c.events.insertOne({ slug: code, occurredAt, ...clickMetadata(headers) });
+    return new URL(url);
+  }
+  const email = await c.emails.findOne({ "trackingLinks.shortSlug": code, sendStatus: "sent" });
+  const link = email?.trackingLinks?.find((item) => item.shortSlug === code);
+  if (!email || !link || link.shortActive === false) return null;
+  const url = await getTrackedLink(c.emails, link.token, c.emailEvents, occurredAt);
+  if (!url) return null;
+  if (email.clickTrackingEnabled && !email.trackingRevoked) {
+    await ensureShortLinkIndexes(c);
+    const trackingActive = await c.emails.findOne({
+      _id: email._id, sendStatus: "sent", clickTrackingEnabled: true, trackingRevoked: { $ne: true },
+      trackingLinks: { $elemMatch: { token: link.token, shortSlug: code, shortActive: { $ne: false } } },
+    }, { projection: { _id: 1 } });
+    if (trackingActive) await c.events.insertOne({ slug: code, occurredAt, ...clickMetadata(headers) });
+  }
+  return url;
+}

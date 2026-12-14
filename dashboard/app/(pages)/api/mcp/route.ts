@@ -29,6 +29,10 @@ import {
   reportEmailSendFailure, revokeEmailTracking,
 } from "@/app/services/api/email/workflow";
 import { EmailPreparationError } from "@/app/services/api/email/preparation";
+import {
+  ShortLinkCreateInput, ShortLinkGetInput, ShortLinkListInput, ShortLinkUpdateInput,
+  ShortLinkError, createShortLink, getShortLinkStats, listShortLinks, shortLinkCollections, updateShortLink,
+} from "@/app/services/api/short-links";
 import { createMcpHandler } from "mcp-handler";
 import type { Page } from "puppeteer";
 import { z } from "zod";
@@ -60,7 +64,7 @@ const emailTools = [
   { name: "email_get_gmail_status", description: "Check Gmail connection status without exposing tokens.", schema: GmailStatusInput, readOnly: true },
   { name: "email_sync", description: "Run an incremental Gmail read-only sync to detect replies, automatic replies and clearly attributable bounces; never sends or modifies mail. The first call records a history baseline.", schema: GmailSyncInput, readOnly: false },
   { name: "email_get_sync_status", description: "Get Gmail sync status and last run time without exposing credentials or mailbox contents.", schema: GmailSyncStatusInput, readOnly: true },
-  { name: "email_prepare", description: "Prepare and persist a Gmail email after the user has authorized sending. Supply complete HTML including the corporate signature; include it in text too if providing text. Open tracking defaults to on. Select relevant non-sensitive content links to track: set tracking.clicks to true and tracking.links to their exact URLs present in the HTML. Do not select routine signature links unless relevant. Set opens false and omit link tracking when tracking is inappropriate or refused. Ensure tracking complies with applicable privacy requirements. Returns the exact sanitized HTML and text to send through Gmail; this tool does not send mail.", schema: EmailPrepareInput, readOnly: false },
+  { name: "email_prepare", description: "Prepare and persist a Gmail email after the user has authorized sending. Supply complete HTML including the corporate signature; include it in text too if providing text. Open tracking defaults to on. Select relevant non-sensitive content links to track: set tracking.clicks to true and tracking.links to their exact URLs present in the HTML. Selected links are automatically shortened. Do not select routine signature links unless relevant. Set opens false and omit link tracking when tracking is inappropriate or refused. Ensure tracking complies with applicable privacy requirements. Returns the exact sanitized HTML and text to send through Gmail; this tool does not send mail.", schema: EmailPrepareInput, readOnly: false },
   { name: "email_confirm_sent", description: "Confirm an email after Gmail has accepted it, linking its Gmail message and thread IDs. Do not call before a successful Gmail response.", schema: EmailConfirmationInput, readOnly: false },
   { name: "email_report_send_failure", description: "Record a definitive failure or an uncertain Gmail outcome. Use unknown if acceptance is uncertain; never resend an unknown email.", schema: EmailSendFailureInput, readOnly: false },
   { name: "email_revoke_tracking", description: "Stop recording opens and clicks for an email when the user requests it. Existing tracking links continue to redirect.", schema: EmailGetInput, readOnly: false },
@@ -69,6 +73,13 @@ const emailTools = [
   { name: "email_get_events", description: "List recorded tracking events for an email; interactions are not attributed to individual recipients.", schema: EmailEventsInput, readOnly: true },
   { name: "email_get_stats", description: "Aggregate sent emails by preparation time. Open and click rates use their respective tracked sent messages as denominators.", schema: EmailStatsInput, readOnly: true },
   { name: "email_list_pending", description: "List sent emails with no identified human reply or bounce; automatic replies do not count as human replies.", schema: EmailPendingInput, readOnly: true },
+];
+
+const shortLinkTools = [
+  { name: "short_link_create", description: "Create a short link to an HTTP(S) URL after user authorization.", schema: ShortLinkCreateInput, readOnly: false },
+  { name: "short_link_list", description: "List standalone and email short links with cursor pagination.", schema: ShortLinkListInput, readOnly: true },
+  { name: "short_link_get", description: "Get a short link and aggregated click, device and referrer statistics. Clicks may be automated.", schema: ShortLinkGetInput, readOnly: true },
+  { name: "short_link_update", description: "Change a short link destination or activate/deactivate it after user authorization. Deactivated links stop redirecting.", schema: ShortLinkUpdateInput, readOnly: false },
 ];
 
 interface AuthResult {
@@ -184,6 +195,18 @@ async function legacyPost(request: Request) {
       const { name, arguments: args } = params;
 
       try {
+        if (shortLinkTools.some((tool) => tool.name === name)) {
+          const collections = shortLinkCollections(await getDb());
+          let result: unknown;
+          if (name === "short_link_create") result = await createShortLink(collections, args);
+          else if (name === "short_link_list") result = await listShortLinks(collections, args);
+          else if (name === "short_link_get") result = await getShortLinkStats(collections, ShortLinkGetInput.parse(args).slug);
+          else result = await updateShortLink(collections, args);
+          return new Response(
+            sendSSE({ jsonrpc, result: { content: [{ type: "text", text: JSON.stringify(result) }] }, id }),
+            { status: 200, headers: { "Content-Type": "text/event-stream" } }
+          );
+        }
         if (emailTools.some((tool) => tool.name === name)) {
           let result: unknown;
           if (name === "email_connect_gmail") {
@@ -637,12 +660,12 @@ async function legacyPost(request: Request) {
                 {
                   type: "text",
                   text: error instanceof GmailConfigurationError || error instanceof GmailAuthorizationPendingError ||
-                    error instanceof GmailSyncError || error instanceof EmailWorkflowError || error instanceof EmailPreparationError
+                    error instanceof GmailSyncError || error instanceof EmailWorkflowError || error instanceof EmailPreparationError || error instanceof ShortLinkError
                     ? `Error: ${error.message}`
-                    : name.startsWith("email_") && error instanceof z.ZodError
-                    ? `Error: Invalid email input: ${error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}`
-                    : name.startsWith("email_")
-                    ? "Error: Email request failed. Check the input and verify the email exists."
+                    : (name.startsWith("email_") || name.startsWith("short_link_")) && error instanceof z.ZodError
+                    ? `Error: Invalid input: ${error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}`
+                    : name.startsWith("email_") || name.startsWith("short_link_")
+                    ? "Error: Request failed. Check the input and verify the record exists."
                     : error instanceof UpdateUsersInputError
                     ? `Error: ${error.message}`
                     : name === "instagram_get_insights"
@@ -672,6 +695,9 @@ async function legacyPost(request: Request) {
           result: {
             tools: [
               ...emailTools.map((tool) => ({
+                name: tool.name, description: tool.description, inputSchema: z.toJSONSchema(tool.schema),
+              })),
+              ...shortLinkTools.map((tool) => ({
                 name: tool.name, description: tool.description, inputSchema: z.toJSONSchema(tool.schema),
               })),
               ...[
@@ -909,6 +935,7 @@ export async function POST(request: Request) {
 
   const tools = [
     ...emailTools,
+    ...shortLinkTools,
     { name: "instagram_get_users_to_catalog", description: "List catalog candidates or retrieve a selected candidate's private incoming messages for AI analysis", schema: CatalogUsersInput, readOnly: true },
     { name: "instagram_get_followers", description: "List filtered followers with pagination; find IDs using instagram_search_filter_options", schema: ListUsersInput, readOnly: true },
     { name: "instagram_get_followings", description: "List filtered followings with pagination; find IDs using instagram_search_filter_options", schema: ListUsersInput, readOnly: true },
@@ -1003,6 +1030,7 @@ export async function GET(request: Request) {
     JSON.stringify({
       tools: [
         ...emailTools.map(({ name, description }) => ({ name, description })),
+        ...shortLinkTools.map(({ name, description }) => ({ name, description })),
         { name: "instagram_list_stories", description: "List active Instagram stories" },
         { name: "instagram_list_story_history", description: "List saved stories and latest metrics" },
         { name: "instagram_get_story_history", description: "Get a saved story with all metric snapshots" },

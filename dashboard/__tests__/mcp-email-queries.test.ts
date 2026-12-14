@@ -121,7 +121,7 @@ test("email MCP queries share authentication, paginate and calculate sent-only r
     });
     assert.deepEqual(preparedEmail.tracking, { opens: true, clicks: true });
     assert.match(preparedEmail.html, /\/tracking\/open\//);
-    assert.match(preparedEmail.html, /\/tracking\/click\//);
+    assert.match(preparedEmail.html, /\/s\/e[A-Za-z0-9_-]{16}/);
     const stored = await emails.findOne({ _id: new ObjectId(preparedEmail.emailId) });
     assert.equal(stored?.trackingLinks[0].url, "https://sweetq.es/music");
     const trackedEmails = await data("email_list", { tracked: true });
@@ -144,6 +144,18 @@ test("email MCP queries share authentication, paginate and calculate sent-only r
     });
     assert.equal(invalid.isError, true);
     assert.match(invalid.content[0].text, /Tracking URL is not allowed/);
+
+    const short = await data("short_link_create", { url: "https://example.org/music?from=chat" });
+    const publicRoute = await import("../app/(pages)/s/[slug]/route");
+    const redirect = await publicRoute.GET(new Request(short.shortUrl, {
+      headers: { referer: "https://example.net/page?private=value", "user-agent": "Mozilla/5.0" },
+    }), { params: Promise.resolve({ slug: short.slug }) });
+    assert.equal(redirect.status, 302);
+    assert.equal(redirect.headers.get("location"), "https://example.org/music?from=chat");
+    assert.equal((await data("short_link_get", { slug: short.slug })).clicks, 1);
+    assert.equal((await data("short_link_list", {})).items.length, 2);
+    await data("short_link_update", { slug: short.slug, active: false });
+    assert.equal((await publicRoute.GET(new Request(short.shortUrl), { params: Promise.resolve({ slug: short.slug }) })).status, 404);
   } finally {
     await db.dropDatabase();
     await client.close();

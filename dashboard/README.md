@@ -164,6 +164,26 @@ Para detener el seguimiento de un correo, ChatGPT puede invocar
 `email_revoke_tracking` con su identificador. Los enlaces ya enviados siguen
 redirigiendo, pero dejan de registrar clics.
 
+### Enlaces cortos
+
+En `/admin/short-links` se pueden crear, consultar, modificar y desactivar
+enlaces. Las herramientas MCP equivalentes son `short_link_create`,
+`short_link_list`, `short_link_get` y `short_link_update`. Los enlaces usan
+`EMAIL_TRACKING_BASE_URL` (o `NEXT_PUBLIC_URL`) como origen HTTPS y la ruta
+pública `/s/[slug]`. Los enlaces seleccionados para seguimiento en nuevos
+correos se acortan automáticamente; los enlaces de correos anteriores
+continúan funcionando. Desactivar un enlace impide su redirección; revocar el
+seguimiento de un correo deja de registrar sus clics sin romper el enlace.
+
+Cada solicitud registrada guarda la fecha, la categoría aproximada de
+dispositivo y el hostname de procedencia, sin guardar IP ni URL completa de
+procedencia. No hay caducidad automática. Las solicitudes automatizadas también
+se cuentan y el total del acortador puede diferir del correo, que agrupa sus
+eventos por enlace en intervalos de cinco minutos. Revisa los requisitos de
+privacidad antes de usarlo. Configura los proxies para no registrar IP, agente
+de usuario ni rutas `/s/`, aplica límites de solicitudes en el borde y verifica
+que la ruta pública se dirige al dashboard antes de desplegar.
+
 Las rutas públicas `/api/email/tracking/open/` y
 `/api/email/tracking/click/` incluyen tokens en sus URLs. Configura Nginx y
 cualquier proxy/CDN para excluir esas rutas de los logs de acceso antes de

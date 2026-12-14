@@ -19,6 +19,10 @@ export const routes: Route[] = [
     path: "/admin/gmail",
   },
   {
+    text: "short-links",
+    path: "/admin/short-links",
+  },
+  {
     text: "tracks",
     path: "/admin/tracks",
   },
