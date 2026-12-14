@@ -25,5 +25,6 @@ export default async function GmailPage() {
   const translations = Object.fromEntries(
     keys.map((key) => [key, i18n.t(`emailDashboard.${key}`)])
   );
+  translations.close = i18n.t("actions.close");
   return <GmailView translations={translations} />;
 }

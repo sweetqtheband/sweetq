@@ -8,8 +8,9 @@ import {
   Section,
   Tile,
 } from "@carbon/react";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight } from "@carbon/react/icons";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { ChevronRight } from "@carbon/react/icons";
+import { Panel } from "@/app/components";
 import { Auth } from "@/app/services/auth";
 import "./page.scss";
 
@@ -46,16 +47,131 @@ type EventItem = {
 };
 
 type LinkItem = { url: string; clicks: number; lastClickedAt: string | null };
+type DetailResponse = { events: { items: EventItem[]; next_cursor: string | null }; links: LinkItem[] };
+type Request = (url: string, init?: RequestInit) => Promise<DetailResponse>;
+type DetailHandle = { refresh: () => void };
+
+const EmailDetails = forwardRef<DetailHandle, {
+  email: EmailItem;
+  request: Request;
+  translations: Record<string, string>;
+}>(function EmailDetails({ email, request, translations }, ref) {
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [links, setLinks] = useState<LinkItem[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const requestId = useRef(0);
+
+  const load = useCallback(async (next?: string) => {
+    const id = ++requestId.current;
+    setLoading(true);
+    setError("");
+    try {
+      const query = new URLSearchParams({ emailId: email._id });
+      if (next) query.set("cursor", next);
+      const data = await request(`/api/email/admin?${query}`);
+      if (requestId.current !== id) return;
+      setEvents((current) => next ? [...current, ...data.events.items] : data.events.items);
+      setCursor(data.events.next_cursor);
+      setLinks(data.links);
+    } catch (requestError) {
+      if (requestId.current === id) {
+        setError(requestError instanceof Error ? requestError.message : translations.loadError);
+      }
+    } finally {
+      if (requestId.current === id) setLoading(false);
+    }
+  }, [email._id, request, translations.loadError]);
+
+  useImperativeHandle(ref, () => ({ refresh: () => void load() }), [load]);
+  useEffect(() => {
+    const sequence = requestId;
+    const id = ++sequence.current;
+    const query = new URLSearchParams({ emailId: email._id });
+    request(`/api/email/admin?${query}`)
+      .then((data) => {
+        if (requestId.current !== id) return;
+        setEvents(data.events.items);
+        setCursor(data.events.next_cursor);
+        setLinks(data.links);
+      })
+      .catch((requestError: unknown) => {
+        if (requestId.current === id) {
+          setError(requestError instanceof Error ? requestError.message : translations.loadError);
+        }
+      })
+      .finally(() => {
+        if (requestId.current === id) setLoading(false);
+      });
+    return () => { sequence.current++; };
+  }, [email._id, request, translations.loadError]);
+
+  const date = (value?: string | null) => value ? new Date(value).toLocaleString() : "—";
+  const label = (prefix: string, value: string) => translations[`${prefix}_${value}`] ?? value;
+
+  return (
+    <section id={`gmail-detail-${email._id}`} className="fields gmail-dashboard__events">
+      <h2>{email.subject || "—"}</h2>
+      <p>{translations.resourceNote}</p>
+      {error ? <InlineNotification kind="error" lowContrast title={error} hideCloseButton /> : null}
+      {links.length ? (
+        <>
+          <h3>{translations.trackedLinks}</h3>
+          <div className="gmail-dashboard__table-wrap">
+            <table className="cds--data-table cds--data-table--compact">
+              <thead><tr><th>URL</th><th>{translations.clicks}</th><th>{translations.lastClick}</th></tr></thead>
+              <tbody>
+                {links.map((link) => (
+                  <tr key={link.url}>
+                    <td>{link.url}</td>
+                    <td>{link.clicks}</td>
+                    <td>{date(link.lastClickedAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
+      <h3>{translations.events}</h3>
+      <div className="gmail-dashboard__table-wrap">
+        <table className="cds--data-table cds--data-table--compact">
+          <thead>
+            <tr>
+              <th>{translations.eventType}</th>
+              <th>{translations.occurredAt}</th>
+              <th>{translations.reliability}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {events.map((event, index) => (
+              <tr key={`${event.type}-${event.occurredAt}-${index}`}>
+                <td>{label("event", event.type)}</td>
+                <td>{date(event.occurredAt)}</td>
+                <td>{event.reliability ? label("reliability", event.reliability) : "—"}</td>
+              </tr>
+            ))}
+            {!events.length && !loading && !error ? <tr><td colSpan={3}>{translations.noEvents}</td></tr> : null}
+          </tbody>
+        </table>
+      </div>
+      {loading ? <p>{translations.loading}</p> : null}
+      {cursor ? (
+        <Button kind="ghost" disabled={loading} onClick={() => void load(cursor)}>
+          {translations.loadMore}
+        </Button>
+      ) : null}
+    </section>
+  );
+});
 
 export default function GmailView({ translations }: Readonly<{ translations: Record<string, string> }>) {
   const [emails, setEmails] = useState<EmailItem[]>([]);
   const [stats, setStats] = useState<Record<string, number | null>>({});
   const [page, setPage] = useState<PageResult | null>(null);
-  const [events, setEvents] = useState<EventItem[]>([]);
-  const [links, setLinks] = useState<LinkItem[]>([]);
-  const [eventCursor, setEventCursor] = useState<string | null>(null);
-  const [eventsLoading, setEventsLoading] = useState(false);
-  const requestId = useRef(0);
+  const detailRef = useRef<DetailHandle>(null);
+  const selectionVersion = useRef(0);
   const [selectedEmail, setSelectedEmail] = useState<EmailItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -109,41 +225,9 @@ export default function GmailView({ translations }: Readonly<{ translations: Rec
     };
   }, [applyData, request, translations.loadError]);
 
-  const showEvents = async (email: EmailItem, cursor?: string) => {
-    const id = ++requestId.current;
-    if (!cursor) {
-      setSelectedEmail(email);
-      setEvents([]);
-      setLinks([]);
-      setEventCursor(null);
-    }
-    setEventsLoading(true);
-    setError("");
-    try {
-      const query = new URLSearchParams({ emailId: email._id });
-      if (cursor) query.set("cursor", cursor);
-      const data = await request(`/api/email/admin?${query}`);
-      if (requestId.current !== id) return;
-      setEvents((current) => cursor ? [...current, ...data.events.items] : data.events.items);
-      setEventCursor(data.events.next_cursor);
-      setLinks(data.links);
-    } catch (requestError) {
-      if (requestId.current === id) {
-        setError(requestError instanceof Error ? requestError.message : translations.loadError);
-      }
-    } finally {
-      if (requestId.current === id) setEventsLoading(false);
-    }
-  };
-
   const toggleDetails = (email: EmailItem) => {
-    if (selectedEmail?._id === email._id) {
-      requestId.current++;
-      setSelectedEmail(null);
-      setEventsLoading(false);
-      return;
-    }
-    void showEvents(email);
+    selectionVersion.current++;
+    setSelectedEmail((current) => current?._id === email._id ? null : email);
   };
 
   const percent = (value: number | null | undefined) =>
@@ -152,63 +236,10 @@ export default function GmailView({ translations }: Readonly<{ translations: Rec
   const recipientText = (email: EmailItem) => [...email.to, ...email.cc, ...email.bcc].join(", ");
   const label = (prefix: string, value: string) => translations[`${prefix}_${value}`] ?? value;
 
-  const renderDetails = (email: EmailItem) => (
-    <tr id={`gmail-detail-${email._id}`}>
-      <td colSpan={6}>
-        <div className="gmail-dashboard__events">
-          <h2>{email.subject}</h2>
-          <p>{translations.resourceNote}</p>
-          {links.length ? (
-            <>
-              <h3>{translations.trackedLinks}</h3>
-              <div className="gmail-dashboard__table-wrap">
-                <table className="cds--data-table cds--data-table--compact">
-                  <thead><tr><th>URL</th><th>{translations.clicks}</th><th>{translations.lastClick}</th></tr></thead>
-                  <tbody>
-                    {links.map((link) => (
-                      <tr key={link.url}>
-                        <td>{link.url}</td>
-                        <td>{link.clicks}</td>
-                        <td>{date(link.lastClickedAt)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          ) : null}
-          <h3>{translations.events}</h3>
-          <div className="gmail-dashboard__table-wrap">
-            <table className="cds--data-table cds--data-table--compact">
-              <thead>
-                <tr>
-                  <th>{translations.eventType}</th>
-                  <th>{translations.occurredAt}</th>
-                  <th>{translations.reliability}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {events.map((event, index) => (
-                  <tr key={`${event.type}-${event.occurredAt}-${index}`}>
-                    <td>{label("event", event.type)}</td>
-                    <td>{date(event.occurredAt)}</td>
-                    <td>{event.reliability ? label("reliability", event.reliability) : "—"}</td>
-                  </tr>
-                ))}
-                {!events.length && !eventsLoading ? <tr><td colSpan={3}>{translations.noEvents}</td></tr> : null}
-              </tbody>
-            </table>
-          </div>
-          {eventsLoading ? <p>{translations.loading}</p> : null}
-          {eventCursor ? (
-            <Button kind="ghost" disabled={eventsLoading} onClick={() => void showEvents(email, eventCursor)}>
-              {translations.loadMore}
-            </Button>
-          ) : null}
-        </div>
-      </td>
-    </tr>
-  );
+  const detailContent = useMemo(() => selectedEmail ? (
+    <EmailDetails key={selectedEmail._id} ref={detailRef} email={selectedEmail} request={request} translations={translations} />
+  ) : null, [selectedEmail, request, translations]);
+  const panelVersion = selectionVersion.current;
 
   return (
     <Section className="gmail-dashboard">
@@ -221,7 +252,7 @@ export default function GmailView({ translations }: Readonly<{ translations: Rec
             </div>
             <Button kind="secondary" onClick={() => {
               void loadData();
-              if (selectedEmail) void showEvents(selectedEmail);
+              detailRef.current?.refresh();
             }} disabled={loading}>
               {translations.refresh}
             </Button>
@@ -264,8 +295,7 @@ export default function GmailView({ translations }: Readonly<{ translations: Rec
                   {emails.map((email) => {
                     const expanded = selectedEmail?._id === email._id;
                     return (
-                      <Fragment key={email._id}>
-                        <tr className="gmail-dashboard__email-row" onClick={() => toggleDetails(email)}>
+                        <tr key={email._id} className="gmail-dashboard__email-row" onClick={() => toggleDetails(email)}>
                           <td>
                             <Button
                               kind="ghost"
@@ -273,7 +303,7 @@ export default function GmailView({ translations }: Readonly<{ translations: Rec
                               aria-expanded={expanded}
                               aria-controls={expanded ? `gmail-detail-${email._id}` : undefined}
                             >
-                              {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+                              <ChevronRight aria-hidden="true" />
                               {email.subject || "—"}
                             </Button>
                           </td>
@@ -283,8 +313,6 @@ export default function GmailView({ translations }: Readonly<{ translations: Rec
                           <td>{email.openTrackingEnabled || email.openCount ? email.openCount ?? 0 : "—"}</td>
                           <td>{email.clickTrackingEnabled || email.clickCount ? email.clickCount ?? 0 : "—"}</td>
                         </tr>
-                        {expanded ? renderDetails(email) : null}
-                      </Fragment>
                     );
                   })}
                   {!loading && !emails.length ? <tr><td colSpan={6}>{translations.noEmails}</td></tr> : null}
@@ -303,6 +331,11 @@ export default function GmailView({ translations }: Readonly<{ translations: Rec
           </Tile>
         </Column>
       </Grid>
+      <Panel forceClose={false} onClose={() => {
+        if (selectionVersion.current === panelVersion) setSelectedEmail(null);
+      }} translations={translations}>
+        {detailContent}
+      </Panel>
     </Section>
   );
 }

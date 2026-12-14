@@ -90,6 +90,10 @@
 
   &__events {
     padding: 1rem 0;
+
+    td {
+      overflow-wrap: anywhere;
+    }
   }
 
   &__actions {

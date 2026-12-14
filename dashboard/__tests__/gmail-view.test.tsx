@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 
 register("./fixtures/style-loader.mjs", import.meta.url);
 
-test("email rows open and close details without reopening after a late response", async (t) => {
+test("email details use the shared panel and ignore late responses after closing", async (t) => {
   const dom = new JSDOM("<div id='root'></div>", { url: "https://example.test/" });
   Object.defineProperty(dom.window, "matchMedia", {
     value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
@@ -24,8 +24,12 @@ test("email rows open and close details without reopening after a late response"
     _id: "email-1", to: ["listener@example.org"], cc: [], bcc: [], subject: "Music",
     sendStatus: "sent", preparedAt: "2026-01-01T10:00:00Z", openCount: 0, clickCount: 0,
   };
-  const details = { events: { items: [], next_cursor: null }, links: [] };
+  const details = {
+    events: { items: [{ type: "click", occurredAt: "2026-01-01T10:00:00Z", reliability: "low" }], next_cursor: "page2" },
+    links: [{ url: "https://example.org/music", clicks: 3, lastClickedAt: "2026-01-01T10:00:00Z" }],
+  };
   let resolveFirst!: (response: Response) => void;
+  let resolveSecond!: (response: Response) => void;
   let detailCalls = 0;
   try {
     const { Auth } = await import("../app/services/auth");
@@ -33,13 +37,20 @@ test("email rows open and close details without reopening after a late response"
     t.mock.method(Auth, "isAuth", async () => true);
     t.mock.method(globalThis, "fetch", async (input) => {
       if (String(input).includes("emailId=")) {
+        if (String(input).includes("cursor=page2")) {
+          return Response.json({ events: { items: [{ type: "open", occurredAt: "2026-01-01T09:00:00Z" }], next_cursor: null }, links: details.links });
+        }
         detailCalls++;
         if (detailCalls === 1) return new Promise<Response>((resolve) => { resolveFirst = resolve; });
+        if (detailCalls === 2) return new Promise<Response>((resolve) => { resolveSecond = resolve; });
         return Response.json(details);
       }
       return Response.json({ emails: { items: [email], has_more: false, next_cursor: null }, stats: {} });
     });
-    await act(async () => root.render(<GmailView translations={{ title: "Tracking", noEvents: "No events" }} />));
+    await act(async () => root.render(<GmailView translations={{
+      title: "Tracking", noEvents: "No events", loadMore: "Load more", refresh: "Refresh",
+      event_click: "Clic", event_open: "Apertura", reliability_low: "Baja",
+    }} />));
     const row = dom.window.document.querySelector<HTMLTableRowElement>(".gmail-dashboard__email-row")!;
     const button = row.querySelector<HTMLButtonElement>("button")!;
     await act(async () => row.cells[1].click());
@@ -54,8 +65,29 @@ test("email rows open and close details without reopening after a late response"
 
     await act(async () => button.click());
     assert.equal(button.getAttribute("aria-expanded"), "true");
-    assert.match(dom.window.document.getElementById("gmail-detail-email-1")!.textContent!, /No events/);
+    const panel = dom.window.document.querySelector<HTMLElement>(".panel")!;
+    assert.ok(panel.classList.contains("open"));
+    await act(async () => panel.querySelector<HTMLElement>(".close")!.click());
+    assert.equal(panel.classList.contains("open"), false);
+    await act(async () => resolveSecond(Response.json(details)));
+    assert.equal(panel.classList.contains("open"), false);
+    await act(async () => panel.dispatchEvent(new dom.window.Event("transitionend")));
+    assert.equal(button.getAttribute("aria-expanded"), "false");
+
     await act(async () => button.click());
+    assert.equal(button.getAttribute("aria-expanded"), "true");
+    const detail = dom.window.document.getElementById("gmail-detail-email-1")!;
+    assert.match(detail.textContent!, /example\.org\/music/);
+    assert.match(detail.textContent!, /Clic/);
+    assert.match(detail.textContent!, /Baja/);
+    await act(async () => [...detail.querySelectorAll("button")].find((item) => item.textContent === "Load more")!.click());
+    assert.match(detail.textContent!, /Apertura/);
+    const callsBeforeRefresh = detailCalls;
+    await act(async () => [...dom.window.document.querySelectorAll("button")].find((item) => item.textContent === "Refresh")!.click());
+    assert.equal(detailCalls, callsBeforeRefresh + 1);
+    assert.doesNotMatch(detail.textContent!, /Apertura/);
+    await act(async () => panel.querySelector<HTMLElement>(".close")!.click());
+    await act(async () => panel.dispatchEvent(new dom.window.Event("transitionend")));
     assert.equal(button.getAttribute("aria-expanded"), "false");
   } finally {
     await act(async () => root.unmount());
