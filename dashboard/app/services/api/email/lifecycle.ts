@@ -20,7 +20,7 @@ const preparedInput = z
   })
   .strict();
 
-const confirmationInput = z
+export const EmailConfirmationInput = z
   .object({
     emailId: z.string().regex(/^[a-f0-9]{24}$/i),
     gmailMessageId: z.string().trim().min(1).max(256),
@@ -28,7 +28,7 @@ const confirmationInput = z
   })
   .strict();
 
-const failureInput = z
+export const EmailSendFailureInput = z
   .object({
     emailId: z.string().regex(/^[a-f0-9]{24}$/i),
     status: z.enum(["failed", "unknown"]),
@@ -44,14 +44,35 @@ export type EmailRecord = {
   cc: string[];
   bcc: string[];
   subject: string;
+  source: "mcp";
   sendStatus: "prepared" | "sent" | "failed" | "unknown";
-  deliveryStatus: "unknown";
+  deliveryStatus: "unknown" | "delayed" | "soft_bounce" | "hard_bounce";
   preparedAt: Date;
   updatedAt: Date;
+  createdAt: Date;
+  trackingEnabled?: boolean;
+  openTrackingEnabled?: boolean;
+  clickTrackingEnabled?: boolean;
+  trackingReady?: boolean;
+  trackingRevoked?: boolean;
+  openToken?: string;
+  trackingLinks?: Array<{ token: string; url: string }>;
+  openCount?: number;
+  clickCount?: number;
+  firstOpenedAt?: Date;
+  lastOpenedAt?: Date;
+  firstClickedAt?: Date;
+  lastClickedAt?: Date;
+  sendAuthorizedAt?: Date;
   confirmedAt?: Date;
   gmailMessageId?: string;
   gmailThreadId?: string;
   preparedThreadId?: string;
+  repliedAt?: Date | null;
+  autoRepliedAt?: Date | null;
+  bouncedAt?: Date;
+  replyGmailMessageId?: string;
+  gmailEventKeys?: string[];
 };
 
 export async function ensureEmailIndexes(collection: Collection<EmailRecord>) {
@@ -63,6 +84,14 @@ export async function ensureEmailIndexes(collection: Collection<EmailRecord>) {
     ),
     collection.createIndex({ sendStatus: 1, preparedAt: -1, _id: -1 }),
     collection.createIndex({ gmailThreadId: 1 }),
+    collection.createIndex(
+      { openToken: 1 },
+      { unique: true, partialFilterExpression: { openToken: { $type: "string" } } }
+    ),
+    collection.createIndex(
+      { "trackingLinks.token": 1 },
+      { unique: true, partialFilterExpression: { "trackingLinks.token": { $type: "string" } } }
+    ),
   ]);
 }
 
@@ -82,8 +111,17 @@ export async function registerPrepared(
           ...metadata,
           ...(gmailThreadId ? { gmailThreadId, preparedThreadId: gmailThreadId } : {}),
           from: "hola@sweetq.es",
+          source: "mcp",
           sendStatus: "prepared",
           deliveryStatus: "unknown",
+          openCount: 0,
+          clickCount: 0,
+          trackingEnabled: false,
+          openTrackingEnabled: false,
+          clickTrackingEnabled: false,
+          trackingReady: false,
+          trackingRevoked: false,
+          createdAt: now,
           preparedAt: now,
           updatedAt: now,
         },
@@ -110,9 +148,9 @@ export async function registerPrepared(
 
 export async function confirmSent(
   collection: Collection<EmailRecord>,
-  value: z.input<typeof confirmationInput>
+  value: z.input<typeof EmailConfirmationInput>
 ): Promise<EmailRecord> {
-  const input = confirmationInput.parse(value);
+  const input = EmailConfirmationInput.parse(value);
   const id = new ObjectId(input.emailId);
   const now = new Date();
   await ensureEmailIndexes(collection);
@@ -147,9 +185,9 @@ export async function confirmSent(
 
 export async function reportSendFailure(
   collection: Collection<EmailRecord>,
-  value: z.input<typeof failureInput>
+  value: z.input<typeof EmailSendFailureInput>
 ): Promise<EmailRecord> {
-  const input = failureInput.parse(value);
+  const input = EmailSendFailureInput.parse(value);
   const id = new ObjectId(input.emailId);
   const now = new Date();
   const result = await collection.findOneAndUpdate(

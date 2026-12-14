@@ -11,7 +11,22 @@ type EncryptedToken = { iv: string; tag: string; ciphertext: string };
 type GmailAuthDocument = {
   _id: string;
   pending?: { stateHash: string; verifier: EncryptedToken; expiresAt: Date; status: "pending" | "processing" };
-  connection?: { token: EncryptedToken; account: string; scope: string; connectedAt: Date };
+  connection?: {
+    token: EncryptedToken;
+    accessToken?: EncryptedToken;
+    accessTokenExpiresAt?: Date;
+    account: string;
+    scope: string;
+    connectedAt: Date;
+  };
+  sync?: {
+    historyId?: string;
+    lastSyncedAt?: Date;
+    lastAttemptedAt?: Date;
+    status?: string;
+    error?: string | null;
+    lastMessageCount?: number;
+  };
 };
 type Config = { clientId: string; clientSecret: string; redirectUri: string; key: Buffer };
 
@@ -167,7 +182,7 @@ export async function gmailAuthorizationStatus(collection: Collection<GmailAuthD
     scope: record?.connection?.scope ?? null,
     connectedAt: record?.connection?.connectedAt ?? null,
     pending: !!record?.pending?.expiresAt && record.pending.expiresAt > new Date(),
-    synchronizationImplemented: false,
+    synchronizationImplemented: true,
   };
 }
 

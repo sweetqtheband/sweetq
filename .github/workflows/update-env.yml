@@ -14,15 +14,15 @@ jobs:
       MCP_OAUTH_JWKS: ${{ secrets.MCP_OAUTH_JWKS }}
       GMAIL_OAUTH_CLIENT_ID: ${{ secrets.GMAIL_OAUTH_CLIENT_ID }}
       GMAIL_OAUTH_CLIENT_SECRET: ${{ secrets.GMAIL_OAUTH_CLIENT_SECRET }}
-      GMAIL_OAUTH_REFRESH_TOKEN: ${{ secrets.GMAIL_OAUTH_REFRESH_TOKEN }}
       GMAIL_OAUTH_ENCRYPTION_KEY: ${{ secrets.GMAIL_OAUTH_ENCRYPTION_KEY }}
+      EMAIL_TRACKING_BASE_URL: ${{ vars.EMAIL_TRACKING_BASE_URL }}
 
     steps:
       - name: Validar configuración OAuth de Gmail
         shell: bash
         run: |
           set -e
-          for value in "$GMAIL_OAUTH_CLIENT_ID" "$GMAIL_OAUTH_CLIENT_SECRET" "$GMAIL_OAUTH_REFRESH_TOKEN"; do
+          for value in "$GMAIL_OAUTH_CLIENT_ID" "$GMAIL_OAUTH_CLIENT_SECRET"; do
             case "$value" in
               *[!A-Za-z0-9._~+/=-]*) echo "OAuth Gmail contiene caracteres no admitidos." >&2; exit 1 ;;
             esac
@@ -32,8 +32,12 @@ jobs:
             exit 1
           fi
           if { [ -n "$GMAIL_OAUTH_CLIENT_ID" ] && [ -z "$GMAIL_OAUTH_CLIENT_SECRET" ]; } ||
-             { [ -z "$GMAIL_OAUTH_CLIENT_ID" ] && [ -n "$GMAIL_OAUTH_CLIENT_SECRET$GMAIL_OAUTH_REFRESH_TOKEN" ]; }; then
-            echo "OAuth Gmail: configura el ID y secreto de cliente juntos; el token requiere ambos." >&2
+             { [ -z "$GMAIL_OAUTH_CLIENT_ID" ] && [ -n "$GMAIL_OAUTH_CLIENT_SECRET" ]; }; then
+            echo "OAuth Gmail: configura el ID y secreto de cliente juntos." >&2
+            exit 1
+          fi
+          if [ -n "$EMAIL_TRACKING_BASE_URL" ] && [[ ! "$EMAIL_TRACKING_BASE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]]; then
+            echo "EMAIL_TRACKING_BASE_URL debe ser un origen HTTPS sin ruta, query ni fragmento." >&2
             exit 1
           fi
       - name: Conectar al VPS y actualizar archivo .env
@@ -42,7 +46,7 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: MCP_OAUTH_ISSUER,MCP_OAUTH_COOKIE_KEY,MCP_OAUTH_JWKS,GMAIL_OAUTH_CLIENT_ID,GMAIL_OAUTH_CLIENT_SECRET,GMAIL_OAUTH_REFRESH_TOKEN,GMAIL_OAUTH_ENCRYPTION_KEY
+          envs: MCP_OAUTH_ISSUER,MCP_OAUTH_COOKIE_KEY,MCP_OAUTH_JWKS,GMAIL_OAUTH_CLIENT_ID,GMAIL_OAUTH_CLIENT_SECRET,GMAIL_OAUTH_ENCRYPTION_KEY,EMAIL_TRACKING_BASE_URL
           script: |
             set -e
             if [ -n "$MCP_OAUTH_ISSUER$MCP_OAUTH_COOKIE_KEY$MCP_OAUTH_JWKS" ] &&
@@ -54,7 +58,6 @@ jobs:
             if [ -f .env.production ]; then
               if { [ -z "$GMAIL_OAUTH_CLIENT_ID" ] && grep -q '^GMAIL_OAUTH_CLIENT_ID=.' .env.production; } ||
                  { [ -z "$GMAIL_OAUTH_CLIENT_SECRET" ] && grep -q '^GMAIL_OAUTH_CLIENT_SECRET=.' .env.production; } ||
-                 { [ -z "$GMAIL_OAUTH_REFRESH_TOKEN" ] && grep -q '^GMAIL_OAUTH_REFRESH_TOKEN=.' .env.production; } ||
                  { [ -z "$GMAIL_OAUTH_ENCRYPTION_KEY" ] && grep -q '^GMAIL_OAUTH_ENCRYPTION_KEY=.' .env.production; }; then
                 echo "OAuth Gmail: configura los secretos existentes en GitHub antes de sustituir .env.production." >&2
                 exit 1
@@ -95,8 +98,10 @@ jobs:
               echo "INSTAGRAM_SYNC_ADMIN_TOKEN=${{ secrets.INSTAGRAM_SYNC_ADMIN_TOKEN }}"
               printf "GMAIL_OAUTH_CLIENT_ID=%s\n" "$GMAIL_OAUTH_CLIENT_ID"
               printf "GMAIL_OAUTH_CLIENT_SECRET=%s\n" "$GMAIL_OAUTH_CLIENT_SECRET"
-              printf "GMAIL_OAUTH_REFRESH_TOKEN=%s\n" "$GMAIL_OAUTH_REFRESH_TOKEN"
               printf "GMAIL_OAUTH_ENCRYPTION_KEY=%s\n" "$GMAIL_OAUTH_ENCRYPTION_KEY"
+              if [ -n "$EMAIL_TRACKING_BASE_URL" ]; then
+                printf "EMAIL_TRACKING_BASE_URL=%s\n" "$EMAIL_TRACKING_BASE_URL"
+              fi
               echo "NODE_ENV=${{ vars.NODE_ENV }}"
               echo "NEXT_PUBLIC_URL=${{ vars.NEXT_PUBLIC_URL }}"
               echo "NEXT_PUBLIC_API_URI=${{ vars.NEXT_PUBLIC_API_URI }}"

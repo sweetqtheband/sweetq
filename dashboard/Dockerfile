@@ -43,6 +43,7 @@ COPY --from=builder /app/.env.production ./
 COPY --from=builder /app/app ./app
 COPY --from=builder /app/types ./types
 COPY --from=builder /app/updates/stories.ts ./updates/stories.ts
+COPY --from=builder /app/updates/gmail.ts ./updates/gmail.ts
 COPY --from=builder /app/tsconfig.json ./
 
 EXPOSE 3000

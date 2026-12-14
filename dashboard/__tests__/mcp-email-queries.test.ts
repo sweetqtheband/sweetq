@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { MongoClient, ObjectId } from "mongodb";
 import { ensureEmailQueryIndexes } from "../app/services/api/email/queries";
+import { getTrackedLink, recordOpen } from "../app/services/api/email/tracking";
+import type { EmailRecord } from "../app/services/api/email/lifecycle";
 
 const uri = process.env.EMAIL_TEST_MONGO_URI;
 
@@ -48,9 +50,9 @@ test("email MCP queries share authentication, paginate and calculate sent-only r
     await ensureEmailQueryIndexes(emails, events);
     await emails.insertMany([
       { ...common, _id: first, sendStatus: "sent", openTrackingEnabled: true, clickTrackingEnabled: true, openCount: 3, clickCount: 1, repliedAt: timestamp, fingerprint: "secret", idempotencyKey: "private" },
-      { ...common, _id: second, sendStatus: "sent", openTrackingEnabled: true, clickTrackingEnabled: false, openCount: 0, autoRepliedAt: timestamp },
-      { ...common, _id: bounced, sendStatus: "sent", deliveryStatus: "hard_bounce", cc: ["other@example.org"] },
-      { ...common, _id: prepared, sendStatus: "prepared", openTrackingEnabled: true, openCount: 9 },
+      { ...common, _id: second, idempotencyKey: "second", sendStatus: "sent", openTrackingEnabled: true, clickTrackingEnabled: false, openCount: 0, autoRepliedAt: timestamp },
+      { ...common, _id: bounced, idempotencyKey: "bounced", sendStatus: "sent", deliveryStatus: "hard_bounce", cc: ["other@example.org"] },
+      { ...common, _id: prepared, idempotencyKey: "prepared", sendStatus: "prepared", openTrackingEnabled: true, openCount: 9 },
     ]);
     await events.insertMany([
       { emailId: first, type: "open", occurredAt: timestamp, reliability: "unknown", token: "secret-token" },
@@ -107,6 +109,41 @@ test("email MCP queries share authentication, paginate and calculate sent-only r
     assert.equal((await call("email_get", { emailId: "invalid" })).isError, true);
     assert.equal((await call("email_get_events", { emailId: new ObjectId().toHexString() })).isError, true);
     assert.equal((await call("email_list", { from: "2025-01-03T00:00:00Z", until: "2025-01-02T00:00:00Z" })).isError, true);
+
+    process.env.EMAIL_TRACKING_BASE_URL = "https://tracking.example.org";
+    const preparedEmail = await data("email_prepare", {
+      idempotencyKey: "mcp-preparation-test",
+      to: ["person@example.org"],
+      subject: "Links",
+      html: '<a href="https://sweetq.es/music">Music</a>',
+      tracking: { clicks: true, links: ["https://sweetq.es/music"] },
+      sendAuthorized: true,
+    });
+    assert.deepEqual(preparedEmail.tracking, { opens: true, clicks: true });
+    assert.match(preparedEmail.html, /\/tracking\/open\//);
+    assert.match(preparedEmail.html, /\/tracking\/click\//);
+    const stored = await emails.findOne({ _id: new ObjectId(preparedEmail.emailId) });
+    assert.equal(stored?.trackingLinks[0].url, "https://sweetq.es/music");
+    const trackedEmails = await data("email_list", { tracked: true });
+    assert.deepEqual(trackedEmails.items.map((item: { _id: string }) => item._id), [preparedEmail.emailId]);
+    await data("email_confirm_sent", { emailId: preparedEmail.emailId, gmailMessageId: "gmail-message", gmailThreadId: "gmail-thread" });
+    const trackingEmails = db.collection<EmailRecord>("emails");
+    const token = stored!.trackingLinks[0].token;
+    await getTrackedLink(trackingEmails, token, events);
+    assert.equal((await data("email_revoke_tracking", { emailId: preparedEmail.emailId })).trackingRevoked, true);
+    assert.equal(await recordOpen(trackingEmails, events, stored!.openToken), false);
+    assert.equal((await getTrackedLink(trackingEmails, token, events))?.href, "https://sweetq.es/music");
+    assert.equal(await events.countDocuments({ emailId: stored!._id, type: "click" }), 1);
+    const invalid = await call("email_prepare", {
+      idempotencyKey: "invalid-link",
+      to: ["person@example.org"],
+      subject: "Links",
+      html: '<a href="https://sweetq.es/login">Login</a>',
+      tracking: { clicks: true, links: ["https://sweetq.es/login"] },
+      sendAuthorized: true,
+    });
+    assert.equal(invalid.isError, true);
+    assert.match(invalid.content[0].text, /Tracking URL is not allowed/);
   } finally {
     await db.dropDatabase();
     await client.close();

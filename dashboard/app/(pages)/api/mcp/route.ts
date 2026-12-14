@@ -18,6 +18,17 @@ import {
   GmailAuthorizationPendingError, GmailConfigurationError,
   type GmailAuthDocument,
 } from "@/app/services/api/email/gmail-auth";
+import {
+  GmailSyncError, GmailSyncInput, GmailSyncStatusInput, gmailSyncStatus, runGmailSync,
+} from "@/app/services/api/email/gmail-sync";
+import {
+  EmailConfirmationInput, EmailSendFailureInput, type EmailRecord,
+} from "@/app/services/api/email/lifecycle";
+import {
+  EmailPrepareInput, EmailWorkflowError, prepareEmail, confirmEmailSent,
+  reportEmailSendFailure, revokeEmailTracking,
+} from "@/app/services/api/email/workflow";
+import { EmailPreparationError } from "@/app/services/api/email/preparation";
 import { createMcpHandler } from "mcp-handler";
 import type { Page } from "puppeteer";
 import { z } from "zod";
@@ -46,7 +57,13 @@ export const dynamic = "force-dynamic";
 
 const emailTools = [
   { name: "email_connect_gmail", description: "Start Gmail authorization for sweetqtheband@gmail.com using the existing Google OAuth client. The requested permission grants full mailbox access. The user must open the private authorization URL.", schema: GmailConnectInput, readOnly: false },
-  { name: "email_get_gmail_status", description: "Check Gmail connection status without exposing tokens. Synchronization is not yet implemented.", schema: GmailStatusInput, readOnly: true },
+  { name: "email_get_gmail_status", description: "Check Gmail connection status without exposing tokens.", schema: GmailStatusInput, readOnly: true },
+  { name: "email_sync", description: "Run an incremental Gmail read-only sync to detect replies, automatic replies and clearly attributable bounces; never sends or modifies mail. The first call records a history baseline.", schema: GmailSyncInput, readOnly: false },
+  { name: "email_get_sync_status", description: "Get Gmail sync status and last run time without exposing credentials or mailbox contents.", schema: GmailSyncStatusInput, readOnly: true },
+  { name: "email_prepare", description: "Prepare and persist a Gmail email after the user has authorized sending. Supply complete HTML including the corporate signature; include it in text too if providing text. Open tracking defaults to on. Select relevant non-sensitive content links to track: set tracking.clicks to true and tracking.links to their exact URLs present in the HTML. Do not select routine signature links unless relevant. Set opens false and omit link tracking when tracking is inappropriate or refused. Ensure tracking complies with applicable privacy requirements. Returns the exact sanitized HTML and text to send through Gmail; this tool does not send mail.", schema: EmailPrepareInput, readOnly: false },
+  { name: "email_confirm_sent", description: "Confirm an email after Gmail has accepted it, linking its Gmail message and thread IDs. Do not call before a successful Gmail response.", schema: EmailConfirmationInput, readOnly: false },
+  { name: "email_report_send_failure", description: "Record a definitive failure or an uncertain Gmail outcome. Use unknown if acceptance is uncertain; never resend an unknown email.", schema: EmailSendFailureInput, readOnly: false },
+  { name: "email_revoke_tracking", description: "Stop recording opens and clicks for an email when the user requests it. Existing tracking links continue to redirect.", schema: EmailGetInput, readOnly: false },
   { name: "email_list", description: "List email tracking records; date filters use preparation time. Open and click events are not proof of human reading.", schema: EmailListInput, readOnly: true },
   { name: "email_get", description: "Get tracking metadata for one email; does not retrieve the message body.", schema: EmailGetInput, readOnly: true },
   { name: "email_get_events", description: "List recorded tracking events for an email; interactions are not attributed to individual recipients.", schema: EmailEventsInput, readOnly: true },
@@ -176,6 +193,46 @@ async function legacyPost(request: Request) {
           } else if (name === "email_get_gmail_status") {
             GmailStatusInput.parse(args);
             result = await gmailAuthorizationStatus((await getDb()).collection<GmailAuthDocument>("emailSyncState"));
+          } else if (name === "email_sync") {
+            GmailSyncInput.parse(args);
+            const db = await getDb();
+            result = await runGmailSync({
+              state: db.collection<GmailAuthDocument>("emailSyncState"),
+              emails: db.collection("emails"),
+              events: db.collection("emailEvents"),
+              locks: db.collection("scheduled_tasks"),
+            });
+          } else if (name === "email_get_sync_status") {
+            GmailSyncStatusInput.parse(args);
+            result = await gmailSyncStatus((await getDb()).collection<GmailAuthDocument>("emailSyncState"));
+          } else if (name === "email_prepare") {
+            const input = EmailPrepareInput.parse(args);
+            const db = await getDb();
+            result = await prepareEmail({
+              emails: db.collection<EmailRecord>("emails"),
+              events: db.collection("emailEvents"),
+            }, input);
+          } else if (name === "email_confirm_sent") {
+            const input = EmailConfirmationInput.parse(args);
+            const db = await getDb();
+            result = await confirmEmailSent({
+              emails: db.collection<EmailRecord>("emails"),
+              events: db.collection("emailEvents"),
+            }, input);
+          } else if (name === "email_report_send_failure") {
+            const input = EmailSendFailureInput.parse(args);
+            const db = await getDb();
+            result = await reportEmailSendFailure({
+              emails: db.collection<EmailRecord>("emails"),
+              events: db.collection("emailEvents"),
+            }, input);
+          } else if (name === "email_revoke_tracking") {
+            const input = EmailGetInput.parse(args);
+            const db = await getDb();
+            result = await revokeEmailTracking({
+              emails: db.collection<EmailRecord>("emails"),
+              events: db.collection("emailEvents"),
+            }, input.emailId);
           } else if (name === "email_list") {
             const input = EmailListInput.parse(args);
             result = await listEmails(await getCollection("emails"), input);
@@ -579,8 +636,11 @@ async function legacyPost(request: Request) {
               content: [
                 {
                   type: "text",
-                  text: error instanceof GmailConfigurationError || error instanceof GmailAuthorizationPendingError
+                  text: error instanceof GmailConfigurationError || error instanceof GmailAuthorizationPendingError ||
+                    error instanceof GmailSyncError || error instanceof EmailWorkflowError || error instanceof EmailPreparationError
                     ? `Error: ${error.message}`
+                    : name.startsWith("email_") && error instanceof z.ZodError
+                    ? `Error: Invalid email input: ${error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}`
                     : name.startsWith("email_")
                     ? "Error: Email request failed. Check the input and verify the email exists."
                     : error instanceof UpdateUsersInputError

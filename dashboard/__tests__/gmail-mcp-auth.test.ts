@@ -68,7 +68,7 @@ test("Gmail authorization uses one-time state and stores only an encrypted verif
     assert.throws(() => decryptGmailToken(saved.connection!.token, randomBytes(32)));
     assert.deepEqual(await gmailAuthorizationStatus(collection), {
       connected: true, account: "sweetqtheband@gmail.com", scope,
-      connectedAt: saved.connection.connectedAt, pending: false, synchronizationImplemented: false,
+      connectedAt: saved.connection.connectedAt, pending: false, synchronizationImplemented: true,
     });
     await assert.rejects(completeGmailAuthorization(collection, state, "code", config, fetcher), /expired or was already used/);
 
@@ -149,7 +149,7 @@ test("MCP and public callback use the existing authentication and conceal secret
     assert.equal(response.headers.get("cache-control"), "no-store");
     const status = await call("email_get_gmail_status");
     assert.equal(status.payload.connected, true);
-    assert.equal(status.payload.synchronizationImplemented, false);
+    assert.equal(status.payload.synchronizationImplemented, true);
     assert.doesNotMatch(JSON.stringify(status.payload), /example-refresh|example-access|test-secret/);
     const replay = await callback.GET(new Request(`https://example.test/api/email/gmail/oauth/callback?${new URLSearchParams({ state, code: "code" })}`));
     assert.equal(replay.status, 400);

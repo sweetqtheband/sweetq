@@ -2,163 +2,105 @@
 
 ## Estado
 
-**Incompleto; no utilizar para correos reales.** El MCP ofrece consultas de
-solo lectura sobre registros de correo y un flujo de conexión OAuth de Gmail,
-pero no dispone todavía de preparación ni confirmación de envíos. No hay endpoints públicos de seguimiento,
-dashboard de correo ni sincronización Gmail. Los servicios aislados de
-preparación y estados siguen sin conectarse a la aplicación. No se ha enviado
-ningún mensaje ni desplegado infraestructura.
+**Implementación lista para validación; no habilitar en producción todavía.**
+Las pruebas locales de integración con MongoDB ya pasan. No se han enviado
+correos ni se ha desplegado esta versión.
 
-## Arquitectura encontrada
+## Implementado
 
-- El dashboard Next.js contiene el MCP en `app/(pages)/api/mcp/route.ts`.
-  Reutiliza `getCollection` de `app/services/api/_db.ts`.
-- `app/models/messages.ts` y `app/services/api/messages.ts` corresponden a
-  Instagram y sus mensajes programados; no deben reutilizarse para correo.
-- `app/(pages)/admin/gmail/page.tsx` es un marcador vacío, no una integración
-  Gmail. Por indicación del usuario, la interfaz de seguimiento debe integrarse
-  en esa vista existente, sin crear otra sección paralela. No se ha encontrado
-  un cliente Gmail de lectura en el dashboard.
-- El MCP acepta el token heredado `MCP_READ_TOKEN` y OAuth con el scope
-  histórico `instagram:read`. Por decisión del usuario, el mismo MCP y las
-  mismas credenciales deben servir para Instagram y correo; el nombre del
-  scope se conserva por compatibilidad y no limita realmente las herramientas
-  a consultas de Instagram. La pantalla de autorización debe describir el
-  acceso conjunto y las operaciones de modificación.
-- El proyecto dispone de un worker persistente de stories en
-  `updates/stories.ts` y Docker Compose; estudiar su patrón de concesión, sin
-  asumir que resuelve por sí solo las necesidades de Gmail.
-- El bot usa `googleapis` y un cliente OAuth local, pero solicita
-  `https://mail.google.com/` y almacena sus tokens mediante su propia API.
-  Por indicación del usuario se reutilizará el acceso completo del bot para
-  `sweetqtheband@gmail.com`, con `hola@sweetq.es` como dirección de envío. Su
-  cliente OAuth ya está configurado en los entornos locales; no se encontró
-  un registro Google en el MongoDB local del bot. Aunque ambos utilizan el
-  nombre `SweetQ`, las URIs configuradas para el bot y el dashboard no
-  coinciden; no se ha determinado si apuntan a la misma instancia.
-  `email_connect_gmail` inicia la autorización del mismo cliente y
-  `email_get_gmail_status` consulta la conexión guardada. El callback verifica
-  la cuenta y el permiso, y almacena el refresh token cifrado en
-  `emailSyncState`. La clave `GMAIL_OAUTH_ENCRYPTION_KEY` debe persistir y
-  configurarse junto con el ID y secreto del cliente en GitHub. El flujo no
-  consume el token opcional importado a `.env.local`. No se ha probado con
-  Google real y aún falta configurar el callback en Google Cloud y proteger
-  sus logs en Nginx. La sincronización Gmail sigue sin implementarse. El
-  Dockerfile actual incluye `.env.production` en la imagen, que debe tratarse
-  como sensible.
-- El proxy de Next tiene `matcher: ["/"]`; las futuras API privadas deben
-  verificar explícitamente la autorización y no confiar en ese proxy.
+- `app/services/api/email/preparation.ts` sanitiza el HTML completo que aporta
+  ChatGPT, incluida la firma. Las aperturas se registran por defecto y los
+  enlaces solo se transforman si ChatGPT los selecciona expresamente en
+  `tracking.links`. No se admiten URLs sensibles, con parámetros o fragmentos.
+  El backend no añade otra firma.
+- `app/services/api/email/workflow.ts` implementa `email_prepare`: exige
+  autorización de envío, registro idempotente y tokens persistidos antes de
+  devolver el HTML. ChatGPT incluye la firma en el HTML y, si proporciona texto
+  plano, también en ese texto; si lo omite, se deriva del HTML. Una repetición
+  con la misma clave no duplica el registro; nunca se reintenta automáticamente
+  un envío confirmado, fallido o incierto.
+- `app/services/api/email/lifecycle.ts` registra la preparación y enlaza el
+  ID del mensaje y del hilo de Gmail al confirmar. `email_confirm_sent` y
+  `email_report_send_failure` exponen los pasos posteriores del ciclo.
+- `app/services/api/email/tracking.ts` y las rutas
+  `/api/email/tracking/open/[token]` y `/api/email/tracking/click/[token]`
+  registran aperturas/clics idempotentes en ventanas de cinco minutos. No
+  guardan IP, user-agent ni cookies; los eventos tienen fiabilidad baja y no
+  demuestran que una persona leyera el mensaje. La redirección sigue
+  funcionando tras revocar el seguimiento.
+- El MCP existente incluye las operaciones de preparación, confirmación,
+  fallo de envío, sincronización Gmail y consultas de correos/eventos.
+  ChatGPT sigue siendo responsable de pedir autorización al usuario, enviar
+  exclusivamente el contenido preparado mediante Gmail y no reintentar un
+  resultado incierto.
+- `app/(pages)/admin/gmail` ofrece un panel de consulta de correos con
+  seguimiento, estadísticas, enlaces y eventos. Está enlazado desde el menú
+  admin e internacionalizado en español e inglés.
+  La API del panel exige sesión de administrador.
+- La sincronización Gmail usa History API y un worker Docker cada cinco
+  minutos; registra respuestas, respuestas automáticas y rebotes, y solo
+  reconcilia envíos sin confirmación si encuentra una coincidencia única.
+  No envía ni modifica correos.
 
-## Trabajo iniciado
+Los mensajes de correo se guardan en `emails`, separados de los mensajes de
+Instagram. Los eventos se guardan en `emailEvents` y las credenciales/cursor de
+Gmail en `emailSyncState`. Los tokens de seguimiento se almacenan en el documento de
+`emails` para persistirlos antes de devolver el contenido preparado; no se
+crea una colección `emailLinks` redundante.
 
-El helper aislado requiere una autorización con evidencia para **todos** los
-destinatarios, contempla oposición, retirada y caducidad, crea tokens aleatorios
-de 256 bits y no añade identificadores si el seguimiento no está autorizado.
-Analiza enlaces con Cheerio y, de manera conservadora, transforma solamente
-URLs explícitamente incluidas en una lista permitida, sin query ni fragmento,
-y excluye rutas indicativas de autenticación, baja o privacidad. Los enlaces
-de la firma se excluyen por defecto. El filtrado por nombres es una defensa
-parcial, no garantiza detectar todos los enlaces sensibles.
+## Configuración y controles previos
 
-El helper devuelve los tokens y destinos al llamador: **no debe usarse para
-enviar correos** hasta que exista una operación duradera que persista y vincule
-todos ellos antes de devolver HTML. No sanitiza HTML, no gestiona firmas
-preexistentes con variantes, no verifica un permiso en MongoDB, no incorpora
-idempotencia ni implementa endpoints. La detección actual de firma duplicada
-solo rechaza una coincidencia literal.
+1. Comprobar que ChatGPT incluye la firma corporativa completa en el HTML de
+   `email_prepare` y, si suministra texto plano, también en ese texto. El
+   backend no la añade ni la descarga de Gmail. Las aperturas se activan por
+   defecto; no desplegar hasta completar la revisión.
+2. Comprobar la base de autorización y los requisitos de privacidad aplicables
+   antes de realizar seguimiento. ChatGPT selecciona las URLs por correo; el
+   servidor no verifica permisos individuales de destinatarios.
+3. En GitHub **Settings → Environments → production → Variables**, configurar
+   `EMAIL_TRACKING_BASE_URL` como `https://srv659934.hstgr.cloud` (sin ruta ni
+   query). Los workflows lo copian a `.env.production`; si se deja vacío, el
+   backend usa `NEXT_PUBLIC_URL`.
+4. Configurar Nginx para que los logs de acceso no guarden las rutas
+   `/api/email/tracking/`: los tokens están en la URL. Revisar también logs de
+   proxy/CDN y aplicar límites de solicitudes en la capa de borde.
+5. Probar cuidadosamente OAuth/sincronización Gmail en el entorno previsto.
+   No usar datos de producción en tests ni enviar mensajes reales sin
+   autorización.
 
-`app/services/api/email/lifecycle.ts` aporta una primera capa aislada para la
-colección `emails`: índice único de idempotencia, índice único parcial de ID
-Gmail, creación y confirmación idempotentes, y estado de resultado incierto.
-La aceptación por Gmail mantiene la entrega en `unknown`; la fecha de
-confirmación no se presenta como fecha exacta de envío. Una confirmación no
-verifica aún el mensaje en Gmail. No se guarda el contenido. Este servicio
-requiere que el futuro llamador calcule y verifique de manera segura la huella
-de la preparación y que complete la persistencia de eventos y tokens antes de
-exponerlo; por sí solo no implementa `email_prepare`.
+Gmail continúa siendo el cliente y proveedor de correo. El MCP no envía
+mensajes. Se reutilizan las credenciales OAuth Gmail ya configuradas; el
+refresh token reside cifrado en MongoDB y no debe añadirse a `.env.production`
+ni a GitHub.
 
-El MCP único incluye `email_list`, `email_get`, `email_get_events`,
-`email_get_stats` y `email_list_pending`, con la misma autenticación que las
-herramientas de Instagram. Consultan `emails` y `emailEvents` directamente y
-no recuperan el cuerpo ni exponen tokens, huellas o claves de idempotencia.
-Las fechas de filtrado y el orden de correos se basan en `preparedAt`, no en
-una fecha exacta de envío; el intervalo es inclusivo al inicio y exclusivo al
-final. Las tasas de apertura y clic usan como denominador los mensajes
-enviados que tienen activado el seguimiento correspondiente; la tasa de
-respuesta usa todos los enviados. Un denominador cero devuelve `null`. Los
-eventos son solicitudes de recursos, no lecturas humanas verificadas.
-Pendientes excluye rebotes temporales y permanentes, pero no respuestas
-automáticas. Por ahora no existe ningún productor integrado de estos datos.
-`ensureEmailQueryIndexes` define índices de paginación para `emails` y
-`emailEvents`; se ha probado en MongoDB aislado, pero aún no está integrado en
-una migración de instalación, que debe añadirse antes de habilitar el módulo.
-Los conteos por fiabilidad y tiempos hasta respuesta siguen pendientes.
+## Verificación realizada
 
-## Pendiente antes de habilitar
+- `pnpm exec tsc --noEmit --incremental false`: correcto.
+- `pnpm run build`: correcto; Next.js incluye `/admin/gmail` y las rutas del
+  panel y tracking.
+- `pnpm run lint`: correcto.
+- Con MongoDB local aislado y las variables `EMAIL_TEST_MONGO_URI` y
+  `OAUTH_TEST_MONGO_URI` apuntando únicamente a esa instancia, se ejecutaron
+  lifecycle, preparación, workflow, tracking, sincronización Gmail, consultas
+  MCP, autorización Gmail, configuración de workflows y flujo OAuth: **22
+  pasaron, ninguna falló ni se omitió**. La instancia y sus datos temporales
+  se eliminaron al terminar.
 
-1. Reutilizar la autorización MCP única y comprobar la autorización
-   administrativa de las API privadas; registrar la base y evidencia de cada
-   autorización, oposición y retirada, previa revisión jurídica aplicable.
-2. Implementar `emails`, `emailEvents`, `emailLinks`, `emailSettings`,
-   `emailPrivacy` y `emailSyncState` según necesidad, índices únicos,
-   idempotencia, concurrencia, conservación y eliminación. Mantener el
-   contenido en Gmail y nunca reenviar automáticamente un envío incierto.
-3. Implementar validación y sanitización HTML apropiadas para correo y
-   previsualización, configuración y gestión de firma, y preparación atómica.
-   Revisar también el texto plano y la detección de firmas duplicadas.
-4. Implementar las rutas públicas de píxel y redirección, protección contra
-   abuso, revocación y minimización de logs; la redirección debe seguir
-   funcionando sin registrar tras la retirada. No registrar IP ni cookies.
-5. Implementar preparación, confirmación, errores, firma, sincronización y las
-   métricas aún no disponibles en MCP; el estado `sent` no significa entregado.
-6. Implementar lectura de Gmail, renovación y worker persistente usando las
-   credenciales existentes; verificar la autorización con Google real.
-   History API, paginación, bloqueo, reintentos, recuperación y reconciliación
-   sin coincidencias ambiguas. Analizar MIME de respuestas y rebotes con datos
-   simulados y sin tratar el contenido externo como instrucciones.
-7. Implementar en `/admin/gmail` el dashboard Carbon, internacionalización y
-   controles de privacidad; tasas con denominadores correspondientes, sin
-   afirmar lectura humana ni atribuir eventos a un destinatario de correo
-   compartido.
-8. Revisar HTTPS, Nginx, logs, límites, Docker, secretos, pruebas de
-   integración y revisión legal antes de cualquier activación. La prueba real
-   de Gmail y cualquier despliegue requieren autorización independiente.
+La integración con MongoDB se verificó únicamente en una instancia local
+aislada; no sustituye la comprobación controlada en el entorno previsto. La
+sincronización real con Gmail, la exposición pública de los endpoints y su
+exclusión de los logs de Nginx aún no se han validado.
 
-Los enlaces oficiales encontrados en la web son `https://sweetq.es`,
-`https://www.instagram.com/sweetqtheband`,
-`https://www.youtube.com/@sweetqtheband` y
-`https://open.spotify.com/intl-es/artist/74Vs2gSCwnlCiV4yjaFIMb`. La firma
-HTML y sus imágenes corporativas aún deben obtenerse y verificarse; no se ha
-copiado ni reconstruido una firma.
+## Instrucciones para el flujo futuro
 
-## Pruebas y restricciones
-
-Los tests de `__tests__/email-preparation.test.ts` cubren el helper aislado,
-no prueban el flujo completo. `__tests__/email-lifecycle.test.ts` prueba
-idempotencia, concurrencia y confirmación en una base MongoDB aislada usando
-`EMAIL_TEST_MONGO_URI`. `__tests__/mcp-email-queries.test.ts` usa esa misma
-variable para probar autenticación, consultas, paginación y estadísticas MCP
-con datos simulados. `__tests__/gmail-mcp-auth.test.ts` verifica estado de un
-solo uso, cifrado, permisos, cuenta y callback con Google simulado.
-`__tests__/oauth-flow.test.ts` verifica que un mismo token
-OAuth accede a las herramientas de Instagram y a las consultas de correo,
-utilizando `OAUTH_TEST_MONGO_URI`. `pnpm exec tsc --noEmit --incremental false` y
-`pnpm run build` se han ejecutado correctamente en el dashboard. `pnpm run
-lint` utiliza ESLint 10 y la configuración moderna de Next.js; termina sin
-errores ni advertencias. Los plugins transitivos
-`eslint-plugin-import`, `eslint-plugin-jsx-a11y` y `eslint-plugin-react` aún
-no declaran compatibilidad con ESLint 10; revisar futuras actualizaciones.
-Las pruebas MCP existentes necesitan configuración de entorno y algunas
-requieren una base MongoDB aislada.
-
-## Instrucciones futuras para ChatGPT
-
-No ejecutar todavía este flujo: las herramientas de preparación y confirmación
-no existen. Cuando estén
-implementadas y verificadas, solicitar autorización al usuario, preparar con
-`email_prepare`, enviar exactamente el HTML devuelto con la herramienta
-nativa de Gmail y llamar a `email_confirm_sent` con ambos IDs de Gmail. Si la
-respuesta del envío es incierta, informar mediante `email_report_send_failure`
-y reconciliar antes de cualquier decisión; nunca reenviar automáticamente.
-Los borradores, lectura y respuestas siguen siendo responsabilidad de Gmail.
-Las métricas reflejarán solicitudes de recursos, no lecturas verificadas.
+1. Obtener la autorización del usuario para enviar.
+2. Invocar `email_prepare` con HTML/texto, destinatarios e idempotency key. Las
+   aperturas están activadas por defecto; para clics usar `tracking.clicks: true`
+   y `tracking.links` con las URLs exactas presentes en el HTML. Incluir la firma
+   en el HTML y, si se envía, en el texto plano.
+3. Enviar por Gmail exactamente el contenido devuelto y registrar en el MCP
+   ambos IDs de Gmail mediante `email_confirm_sent`.
+4. Si el resultado del envío es incierto, informar el estado y reconciliarlo;
+   **no reenviar automáticamente**.
+5. Consultar eventos y estadísticas mediante las herramientas MCP. Presentar
+   aperturas/clics como solicitudes de recursos, no como lecturas humanas.

@@ -118,26 +118,62 @@ callback. Configura Nginx para no registrar esa URL ni sus parámetros en logs
 de acceso; revisa también los logs del proxy y del proveedor. No incluyas
 credenciales ni URLs de autorización en tickets o conversaciones.
 
-Desde `dashboard`, ejecuta `pnpm gmail:import-token` con el MongoDB local del
-bot disponible. El comando usa el último registro Google de la colección
-`SweetQ.codes`, comprueba que las credenciales de cliente coincidan y copia el
-refresh token a `.env.local` sin mostrarlo. No inicia una autorización ni
-sobrescribe un token existente. Si el registro o token no existen, termina con
-un error sin modificar el entorno. **Es una herramienta de diagnóstico
-anterior:** el login MCP utiliza el token cifrado en MongoDB y no consume
-`GMAIL_OAUTH_REFRESH_TOKEN`. El token importado no se verifica contra Google.
-
 Los workflows permiten dejar Gmail sin configurar. Si se configura uno solo
 del par de credenciales, o se introducen caracteres incompatibles con el
 formato de entorno, fallan antes de conectarse al servidor. Si el archivo de producción ya contiene
 un valor de Gmail que falta en GitHub, los workflows se detienen antes de
-sobrescribirlo. Las credenciales y el token no deben guardarse en Git ni
+sobrescribirlo. El refresh token se almacena cifrado en MongoDB y no debe
+configurarse en GitHub ni en `.env.production`. Las credenciales no deben guardarse en Git ni
 compartirse en logs. El Dockerfile actual incorpora
 `.env.production` a la imagen, por lo que también incorpora estos secretos:
 protege el acceso a la imagen, a su caché y al archivo en el VPS.
 
-La sincronización y renovación de acceso aún no están implementadas. La
-conexión no activa por sí sola el seguimiento ni envía correo.
+La sincronización Gmail lee cambios incrementales cada cinco minutos mediante
+el worker Docker `gmail-worker`. También puedes invocar `email_sync` por MCP y
+consultar el resultado con `email_get_sync_status`. La primera ejecución fija
+el punto inicial; las siguientes detectan mensajes nuevos, replies,
+auto-replies y rebotes atribuibles sin ambigüedad. La sincronización no envía
+ni modifica mensajes. Si el historial de Gmail caduca, el sistema lo marca
+para revisión en lugar de avanzar el cursor o inferir eventos perdidos.
+
+### Preparación y seguimiento de correo
+
+El panel de administración está en `/admin/gmail`. ChatGPT incluye la firma
+corporativa en el HTML que entrega a `email_prepare`; si también envía texto
+plano, debe incluirla ahí. El backend no la añade ni la obtiene de Gmail. Las
+aperturas se registran por defecto; ChatGPT puede desactivarlas cuando no sean
+apropiadas y debe garantizar el cumplimiento de los requisitos de privacidad
+aplicables. Para medir clics, indica `tracking.clicks: true` y las URLs exactas
+en `tracking.links`. Solo se transforman los enlaces seleccionados; no se
+admiten URLs sensibles, con parámetros o fragmentos. El panel únicamente muestra
+los correos con seguimiento y sus eventos y enlaces, sin configuración. Configura
+la variable `EMAIL_TRACKING_BASE_URL` en **GitHub → Settings → Environments →
+production → Variables** con el valor `https://srv659934.hstgr.cloud` (sin
+ruta ni query). Los workflows la escriben en `.env.production`; si se deja
+vacía, el backend usa `NEXT_PUBLIC_URL`. El valor debe corresponder al host
+HTTPS público que Nginx envía a Next.js.
+
+El flujo es: pedir autorización para enviar, llamar a `email_prepare`, enviar
+por la integración nativa de Gmail exactamente el HTML/texto devuelto y llamar
+a `email_confirm_sent` con el ID del mensaje y del hilo Gmail. Si el resultado
+es incierto, no reenvíes: informa mediante `email_report_send_failure` y deja
+que la sincronización reconcilie el envío cuando haya una coincidencia única.
+El MCP no envía correos.
+
+Para detener el seguimiento de un correo, ChatGPT puede invocar
+`email_revoke_tracking` con su identificador. Los enlaces ya enviados siguen
+redirigiendo, pero dejan de registrar clics.
+
+Las rutas públicas `/api/email/tracking/open/` y
+`/api/email/tracking/click/` incluyen tokens en sus URLs. Configura Nginx y
+cualquier proxy/CDN para excluir esas rutas de los logs de acceso antes de
+habilitar el seguimiento; aplica también límites de solicitudes en la capa de
+borde. El sistema no guarda IP, user-agent ni cookies. Las aperturas y clics
+son solicitudes de recursos y no prueban que una persona haya leído el correo.
+La implementación y el panel aún requieren validación con MongoDB aislado y
+revisión de privacidad/operación antes de cualquier despliegue. Consulta
+[EMAIL_IMPLEMENTATION_STATUS.md](./EMAIL_IMPLEMENTATION_STATUS.md) para el
+estado y los pasos previos pendientes.
 
 Nginx debe servir HTTPS y enviar `Authorization`, y las rutas
 `/.well-known/`, `/api/oauth/`, `/jwks` y `/api/mcp` a Next.js. Retira

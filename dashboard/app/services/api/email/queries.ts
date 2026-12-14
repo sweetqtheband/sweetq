@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ObjectId, type Collection, type Document } from "mongodb";
 import { z } from "zod";
 
@@ -14,6 +15,7 @@ const filters = {
   clicked: z.boolean().optional(),
   replied: z.boolean().optional(),
   bounced: z.boolean().optional(),
+  tracked: z.boolean().optional(),
 };
 
 function validInterval(value: { from?: string; until?: string }) {
@@ -71,6 +73,10 @@ function filterClauses(input: Filters): Document[] {
   if (input.bounced !== undefined) clauses.push({
     deliveryStatus: input.bounced ? { $in: ["soft_bounce", "hard_bounce"] } : { $nin: ["soft_bounce", "hard_bounce"] },
   });
+  if (input.tracked !== undefined) {
+    const tracked = { $or: [{ openToken: { $exists: true } }, { "trackingLinks.0": { $exists: true } }] };
+    clauses.push(input.tracked ? tracked : { $nor: [tracked] });
+  }
   return clauses;
 }
 
@@ -134,12 +140,45 @@ export async function listPending(collection: Collection<Document>, input: z.inf
 export async function getEvents(
   emails: Collection<Document>,
   events: Collection<Document>,
-  input: z.infer<typeof EmailEventsInput>
+  input: z.infer<typeof EmailEventsInput>,
+  types?: Array<"open" | "click">
 ) {
   await getEmail(emails, input);
-  return page(events, [{ emailId: new ObjectId(input.emailId) }], input, "occurredAt", {
+  return page(events, [
+    { emailId: new ObjectId(input.emailId) },
+    ...(types ? [{ type: { $in: types } }] : []),
+  ], input, "occurredAt", {
     _id: 1, emailId: 1, type: 1, occurredAt: 1, linkId: 1, reliability: 1,
   });
+}
+
+export async function getTrackedLinks(
+  emails: Collection<Document>,
+  events: Collection<Document>,
+  emailId: string
+) {
+  const email = await emails.findOne(
+    { _id: new ObjectId(emailId) },
+    { projection: { trackingLinks: 1 } }
+  );
+  if (!email) throw new Error("Email not found");
+  const counts = await events.aggregate<{ _id: string; count: number; lastClickedAt: Date }>([
+    { $match: { emailId: new ObjectId(emailId), type: "click" } },
+    { $group: { _id: "$linkId", count: { $sum: 1 }, lastClickedAt: { $max: "$occurredAt" } } },
+  ]).toArray();
+  const byId = new Map(counts.map((count) => [count._id, count]));
+  const byUrl = new Map<string, { url: string; clicks: number; lastClickedAt: Date | null }>();
+  for (const link of email.trackingLinks ?? []) {
+    const linkId = createHash("sha256").update(link.token).digest("hex").slice(0, 24);
+    const count = byId.get(linkId);
+    const entry = byUrl.get(link.url) ?? { url: link.url, clicks: 0, lastClickedAt: null };
+    entry.clicks += count?.count ?? 0;
+    if (count?.lastClickedAt && (!entry.lastClickedAt || count.lastClickedAt > entry.lastClickedAt)) {
+      entry.lastClickedAt = count.lastClickedAt;
+    }
+    byUrl.set(link.url, entry);
+  }
+  return [...byUrl.values()];
 }
 
 export async function getStats(collection: Collection<Document>, input: z.infer<typeof EmailStatsInput>) {

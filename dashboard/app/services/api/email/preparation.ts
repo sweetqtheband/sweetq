@@ -1,58 +1,25 @@
 import { randomBytes } from "node:crypto";
 import { load } from "cheerio";
+import sanitizeHtml from "sanitize-html";
 
-export type TrackingPermission = {
-  address: string;
-  authorized: boolean;
-  evidence?: string;
-  withdrawn?: boolean;
-  opposed?: boolean;
-  expiresAt?: Date;
-};
 
 type PreparationInput = {
   html: string;
   text?: string;
-  signature?: { html: string; text: string };
   recipients: string[];
-  permissions: TrackingPermission[];
   settings: {
-    enabled: boolean;
-    opens: boolean;
-    clicks: boolean;
     trackingBaseUrl?: string;
-    allowedLinks: string[];
-    trackSignatureLinks: boolean;
   };
-  requested: { opens: boolean; clicks: boolean };
+  requested: { opens: boolean; clicks: boolean; links: string[] };
 };
 
 type TrackedLink = { token: string; url: string };
 
+export class EmailPreparationError extends Error {}
+
 const normalizeAddress = (address: string) => address.trim().toLowerCase();
 const sensitivePart =
-  /(?:unsubscribe|opt[-_]?out|privacy|privacidad|baja|cancelar|auth|login|log[-_]?in|sign[-_]?in|oauth|password|contrase(?:n|ñ)a|reset|verify|verification|confirm|token|secret|session|credential|invite|invitacion)/i;
-
-export function trackingAuthorized(
-  recipients: string[],
-  permissions: TrackingPermission[],
-  now = new Date()
-): boolean {
-  if (!recipients.length) return false;
-  return recipients.every((address) => {
-    const normalized = normalizeAddress(address);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return false;
-    const matches = permissions.filter((item) => normalizeAddress(item.address) === normalized);
-    return (
-      matches.length === 1 &&
-      matches[0].authorized === true &&
-      !!matches[0].evidence?.trim() &&
-      !matches[0].withdrawn &&
-      !matches[0].opposed &&
-      (!matches[0].expiresAt || matches[0].expiresAt.getTime() > now.getTime())
-    );
-  });
-}
+  /(?:unsubscribe|opt[-_]?out|baja|cancelar|auth|login|log[-_]?in|sign[-_]?in|oauth|password|contrase(?:n|ñ)a|reset|verify|verification|confirm|token|secret|session|credential|invite|invitacion)/i;
 
 export function isTrackableLink(raw: string, allowedLinks: string[], baseUrl: string): boolean {
   let url: URL;
@@ -101,66 +68,119 @@ function token(): string {
   return randomBytes(32).toString("base64url");
 }
 
+const safeLength = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:px|pt|em|rem|%)?(?:\s+-?(?:\d+(?:\.\d+)?|\.\d+)(?:px|pt|em|rem|%)?){0,3}$/i;
+const safeColor = /^(?:#[\da-f]{3,8}|[a-z]{3,20}|rgba?\([\d.,%\s]+\)|transparent|currentcolor)$/i;
+
+export function sanitizeEmailHtml(html: string): string {
+  const isDocument = /^\s*<!doctype\s+html\b/i.test(html);
+  const sanitized = sanitizeHtml(html, {
+    allowedTags: [
+      "a", "abbr", "b", "blockquote", "br", "caption", "center", "code", "div", "em",
+      "font", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i", "img", "li", "ol",
+      "p", "pre", "s", "small", "span", "strong", "sub", "sup", "table", "tbody",
+      "td", "tfoot", "th", "thead", "tr", "u", "ul", "html", "head", "body", "title",
+    ],
+    allowedAttributes: {
+      "*": ["style", "align", "valign", "dir", "lang"],
+      a: ["href", "name", "target", "title"],
+      img: ["src", "alt", "title", "width", "height", "border"],
+      table: ["cellpadding", "cellspacing", "border", "width", "height"],
+      td: ["colspan", "rowspan", "width", "height"],
+      th: ["colspan", "rowspan", "width", "height"],
+    },
+    allowedStyles: {
+      "*": {
+        color: [safeColor],
+        "background-color": [safeColor],
+        "font-family": [/^[\w\s,"'-]{1,100}$/],
+        "font-size": [/^(?:\d+(?:\.\d+)?|\.\d+)(?:px|pt|em|rem|%)$/i],
+        "font-style": [/^(?:normal|italic|oblique)$/i],
+        "font-weight": [/^(?:normal|bold|[1-9]00)$/i],
+        "text-align": [/^(?:left|right|center|justify|start|end)$/i],
+        "text-decoration": [/^(?:none|underline|overline|line-through)$/i],
+        "text-transform": [/^(?:none|capitalize|uppercase|lowercase)$/i],
+        "vertical-align": [/^(?:baseline|sub|super|top|text-top|middle|bottom|text-bottom)$/i],
+        "line-height": [/^(?:normal|\d+(?:\.\d+)?(?:px|pt|em|rem|%)?)$/i],
+        margin: [safeLength],
+        "margin-bottom": [safeLength],
+        "margin-left": [safeLength],
+        "margin-right": [safeLength],
+        "margin-top": [safeLength],
+        padding: [safeLength],
+        "padding-bottom": [safeLength],
+        "padding-left": [safeLength],
+        "padding-right": [safeLength],
+        "padding-top": [safeLength],
+        width: [safeLength],
+        height: [safeLength],
+        "max-width": [safeLength],
+        "border-collapse": [/^(?:collapse|separate)$/i],
+        display: [/^(?:block|inline|inline-block|table|table-cell|table-row|none)$/i],
+        "white-space": [/^(?:normal|nowrap|pre|pre-wrap|pre-line)$/i],
+      },
+    },
+    allowedSchemes: ["http", "https", "mailto", "tel", "cid"],
+    allowedSchemesByTag: { img: ["https", "cid"] },
+    allowProtocolRelative: false,
+    enforceHtmlBoundary: false,
+  });
+  return isDocument ? `<!DOCTYPE html>${sanitized.replace(/^\s*<!doctype\s+html\s*>/i, "")}` : sanitized;
+}
+
 /**
  * Builds a candidate payload. The caller must persist tokens before exposing the
  * HTML; this function alone does not provide a complete tracking service.
  */
-export function prepareEmailHtml(input: PreparationInput) {
-  const authorized = trackingAuthorized(input.recipients, input.permissions);
-  const opens =
-    input.settings.enabled && input.settings.opens && input.requested.opens && authorized;
-  const clicks =
-    input.settings.enabled && input.settings.clicks && input.requested.clicks && authorized;
+export function prepareEmailHtml(input: PreparationInput, createToken: () => string = token) {
+  const { opens, clicks } = input.requested;
   const base = opens || clicks ? trackingBaseUrl(input.settings.trackingBaseUrl) : "";
-  const document = /<!doctype\s+html\b|<html(?:\s|>)/i.test(input.html);
-  const $ = load(input.html, {}, document);
+  const cleanHtml = sanitizeEmailHtml(input.html);
+  const document = /<!doctype\s+html\b|<html(?:\s|>)/i.test(cleanHtml);
+  const $ = load(cleanHtml, {}, document);
   const links: TrackedLink[] = [];
+  const requestedLinks = input.requested.links.map((link) => {
+    let normalized: string;
+    try {
+      normalized = new URL(link).href;
+    } catch {
+      throw new EmailPreparationError("Tracking URL is invalid");
+    }
+    if (!isTrackableLink(normalized, [normalized], base)) throw new EmailPreparationError("Tracking URL is not allowed");
+    return normalized;
+  });
+  const unmatched = new Set(requestedLinks);
 
   const rewrite = () => {
     if (!clicks) return;
     $("a[href]").each((_, element) => {
       const href = $(element).attr("href");
-      if (!href || !isTrackableLink(href, input.settings.allowedLinks, base)) return;
-      const link = { token: token(), url: new URL(href).href };
+      if (!href || !isTrackableLink(href, requestedLinks, base)) return;
+      const link = { token: createToken(), url: new URL(href).href };
+      unmatched.delete(link.url);
       links.push(link);
       $(element).attr("href", `${base}/api/email/tracking/click/${link.token}`);
     });
   };
 
   rewrite();
-  if (input.signature?.html) {
-    if (input.html.includes(input.signature.html)) {
-      throw new Error("The email already contains the configured signature");
-    }
-    const signature = load(input.signature.html, {}, false);
-    if (clicks && input.settings.trackSignatureLinks) {
-      signature("a[href]").each((_, element) => {
-        const href = signature(element).attr("href");
-        if (!href || !isTrackableLink(href, input.settings.allowedLinks, base)) return;
-        const link = { token: token(), url: new URL(href).href };
-        links.push(link);
-        signature(element).attr("href", `${base}/api/email/tracking/click/${link.token}`);
-      });
-    }
-    if (document) $("body").append(signature.html());
-    else $.root().append(signature.html());
-  }
-  const openToken = opens ? token() : undefined;
+  if (unmatched.size) throw new EmailPreparationError("Some tracking URLs were not found in the email HTML");
+  const openToken = opens ? createToken() : undefined;
   if (openToken) {
     const pixel = `<img src="${base}/api/email/tracking/open/${openToken}" width="1" height="1" alt="" style="display:none" />`;
     if (document) $("body").append(pixel);
     else $.root().append(pixel);
   }
-  const text = input.text ?? load(input.html, {}, false).text();
+  let text = input.text ?? load(cleanHtml, {}, false).text();
+  for (const link of links) {
+    const escaped = link.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    text = text.replace(new RegExp(`${escaped}(?=$|[\\s)\\],.!?;:])`, "g"), `${base}/api/email/tracking/click/${link.token}`);
+  }
   return {
     html: $.html(),
-    text: input.signature?.text ? `${text}\n\n${input.signature.text}` : text,
+    text,
     openToken,
     links,
     tracking: { opens, clicks },
-    warnings:
-      (input.requested.opens || input.requested.clicks) && !authorized
-        ? ["Tracking was not applied: recipient authorization is missing or invalid."]
-        : [],
+    warnings: [],
   };
 }
