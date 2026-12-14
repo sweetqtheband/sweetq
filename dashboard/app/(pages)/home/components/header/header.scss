@@ -126,6 +126,7 @@
     --logo-width: min(300px, 85vw);
     --logo-height: 50px;
     --social-icons-width: 85px;
+    .sq-spotify-wrapper { width: calc(100% - 40px); }
     .sq-platforms-icons .sq-button { font-size: 14px; }
     .sq-logo-image > span:not(.visually-hidden) { font-size: 42px; line-height: 50px; }
   }

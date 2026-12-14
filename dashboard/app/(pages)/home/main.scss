@@ -253,8 +253,9 @@
     .sq-news-content {
       grid-template-columns: 1fr;
       gap: 24px;
-      h2 { font-size: 54px; }
-      h3 { font-size: 32px; }
+      h2 { font-size: 54px; text-align: center; }
+      h3 { font-size: 32px; text-align: center; }
+      .sq-news-action { display: flex; width: fit-content; margin-inline: auto; }
       p, div > div { font-size: 18px; line-height: 26px; }
     }
     .sq-contact { gap: 20px; padding: 20px; }
