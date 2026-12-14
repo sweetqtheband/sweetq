@@ -331,7 +331,22 @@
     "invalidEmailDestination": "Email destinations cannot contain sensitive data, query parameters or fragments.",
     "originNotConfigured": "The public HTTPS origin is not configured.",
     "allocationFailed": "Unable to generate a unique link.",
-    "notAuthorized": "You are not authorized to manage links."
+    "notAuthorized": "You are not authorized to manage links.",
+    "slug": "Link identifier",
+    "slugOptional": "Custom identifier (optional)",
+    "slugHelp": "1 to 64 unaccented letters, numbers, hyphens or underscores. Leave empty to generate automatically. Some identifiers are reserved.",
+    "saveSlug": "Save identifier",
+    "slugWarning": "Changing the identifier breaks the previous URL, including in sent emails. Statistics are retained.",
+    "invalidSlug": "The identifier is invalid or reserved.",
+    "slugTaken": "This identifier is already in use.",
+    "slugTakenOrChanged": "The identifier is in use or the link has changed. Refresh and try again.",
+    "slugChanged": "The link has changed. Refresh and try again.",
+    "emailNotSent": "Only links in confirmed sent emails can be renamed or deleted.",
+    "delete": "Delete link",
+    "deleteConfirm": "Confirm deletion",
+    "deleteWarning": "This cannot be undone: the link will stop working and its shortener statistics will be deleted, including for links in emails.",
+    "cancel": "Cancel",
+    "deleted": "Link deleted."
   },
   "emailDashboard": {
     "title": "Email tracking",

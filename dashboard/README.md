@@ -166,9 +166,18 @@ redirigiendo, pero dejan de registrar clics.
 
 ### Enlaces cortos
 
-En `/admin/short-links` se pueden crear, consultar, modificar y desactivar
-enlaces. Las herramientas MCP equivalentes son `short_link_create`,
-`short_link_list`, `short_link_get` y `short_link_update`. Los enlaces usan
+En `/admin/short-links` se pueden crear, consultar, modificar, desactivar y eliminar
+enlaces. Al crear un enlace se puede dejar que el sistema genere su identificador
+o indicar uno personalizado de 1 a 64 letras ASCII, números, guiones o guiones
+bajos; el formato de los identificadores automáticos está reservado. También se
+puede cambiar después: la URL anterior dejará de funcionar, incluso si se incluyó
+en un correo enviado, pero se conservarán las estadísticas. Eliminar un enlace
+es irreversible y borra sus estadísticas del acortador; en correos conserva el
+historial de seguimiento propio de Gmail. Por seguridad, los enlaces de correos
+no confirmados como enviados no se pueden renombrar ni eliminar.
+Las herramientas MCP equivalentes para crear, consultar y modificar son `short_link_create`,
+`short_link_list`, `short_link_get` y `short_link_update`; la eliminación se realiza
+desde el administrador. Los enlaces usan
 `EMAIL_TRACKING_BASE_URL` (o `NEXT_PUBLIC_URL`) como origen HTTPS y la ruta
 pública `/s/[slug]`. Los enlaces seleccionados para seguimiento en nuevos
 correos se acortan automáticamente; los enlaces de correos anteriores

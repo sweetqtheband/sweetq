@@ -13,6 +13,9 @@ type Model = {
   headerVideo?: string;
   headerVideoMobile?: string;
   spotifyId?: string;
+  homeVideos?: string;
+  pressKitUrl?: string;
+  contactEmail?: string;
 };
 export const Model = (data: any): Model => {
   const obj = {} as Model;
@@ -74,6 +77,10 @@ export const Model = (data: any): Model => {
   if (data.spotifyId) {
     obj.spotifyId = String(data.spotifyId);
   }
+
+  if (data.homeVideos) obj.homeVideos = String(data.homeVideos);
+  if (data.pressKitUrl) obj.pressKitUrl = String(data.pressKitUrl);
+  if (data.contactEmail) obj.contactEmail = String(data.contactEmail);
 
   return obj;
 };

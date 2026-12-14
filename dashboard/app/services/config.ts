@@ -25,6 +25,9 @@ export const Types: Record<string, string> = {
   headerVideo: FIELD_TYPES.VIDEO_UPLOADER,
   headerVideoMobile: FIELD_TYPES.VIDEO_UPLOADER,
   spotifyId: FIELD_TYPES.TEXT,
+  homeVideos: FIELD_TYPES.TEXTAREA,
+  pressKitUrl: FIELD_TYPES.TEXT,
+  contactEmail: FIELD_TYPES.TEXT,
 };
 
 export const Options: Record<string, any> = {
@@ -72,6 +75,7 @@ export const Groups: Record<string, string[]> = {
     "headerVideoMobile",
     "spotifyId",
   ],
+  home: ["homeVideos", "pressKitUrl", "contactEmail"],
 };
 
 // Fields
@@ -88,9 +92,13 @@ const fields = {
     headerVideo: "fields.headerVideo",
     headerVideoMobile: "fields.headerVideoMobile",
     spotifyId: "fields.spotifyId",
+    homeVideos: "fields.homeVideos",
+    pressKitUrl: "fields.pressKitUrl",
+    contactEmail: "fields.contactEmail",
     groups: {
       metadata: "groups.metadata",
       header: "groups.header",
+      home: "groups.home",
     },
     panel: {
       title: "panels.config",

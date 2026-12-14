@@ -96,6 +96,11 @@
     }
   }
 
+  &__panel,
+  &__panel .panel-wrapper {
+    left: 0;
+  }
+
   &__actions {
     display: flex;
     flex-wrap: wrap;

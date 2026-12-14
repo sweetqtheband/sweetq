@@ -1,5 +1,5 @@
 import { getDb } from "@/app/services/api/_db";
-import { resolveShortLink, shortLinkCollections } from "@/app/services/api/short-links";
+import { resolveShortLink, shortLinkCollections, ShortLinkSlug } from "@/app/services/api/short-links";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ const headers = {
 
 export async function GET(request: Request, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
-  if (!/^[es][A-Za-z0-9_-]{16}$/.test(slug)) return new Response(null, { status: 404, headers });
+  if (!ShortLinkSlug.safeParse(slug).success) return new Response(null, { status: 404, headers });
   try {
     const url = await resolveShortLink(shortLinkCollections(await getDb()), slug, request.headers);
     if (!url) return new Response(null, { status: 404, headers });

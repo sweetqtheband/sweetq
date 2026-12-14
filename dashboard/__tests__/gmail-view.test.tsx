@@ -67,6 +67,7 @@ test("email details use the shared panel and ignore late responses after closing
     assert.equal(button.getAttribute("aria-expanded"), "true");
     const panel = dom.window.document.querySelector<HTMLElement>(".panel")!;
     assert.ok(panel.classList.contains("open"));
+    assert.ok(panel.querySelector(".close svg"));
     await act(async () => panel.querySelector<HTMLElement>(".close")!.click());
     assert.equal(panel.classList.contains("open"), false);
     await act(async () => resolveSecond(Response.json(details)));

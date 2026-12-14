@@ -15,4 +15,7 @@ export type ConfigType = {
   headerVideo?: string;
   headerVideoMobile?: string;
   spotifyId?: string;
+  homeVideos?: string;
+  pressKitUrl?: string;
+  contactEmail?: string;
 };

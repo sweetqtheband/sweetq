@@ -331,7 +331,7 @@ export default function GmailView({ translations }: Readonly<{ translations: Rec
           </Tile>
         </Column>
       </Grid>
-      <Panel forceClose={false} onClose={() => {
+      <Panel className="gmail-dashboard__panel" forceClose={false} onClose={() => {
         if (selectionVersion.current === panelVersion) setSelectedEmail(null);
       }} translations={translations}>
         {detailContent}

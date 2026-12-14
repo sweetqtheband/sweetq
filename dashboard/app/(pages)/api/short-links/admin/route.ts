@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/app/services/api/_db";
 import { authorizeAdmin } from "@/app/services/api/admin-auth";
 import {
-  ShortLinkError, ShortLinkGetInput, createShortLink, getShortLinkStats, listShortLinks,
+  ShortLinkError, ShortLinkGetInput, createShortLink, deleteShortLink, getShortLinkStats, listShortLinks,
   shortLinkCollections, updateShortLink,
 } from "@/app/services/api/short-links";
 
@@ -13,7 +13,8 @@ const headers = { "Cache-Control": "no-store" };
 
 function failure(error: unknown) {
   if (error instanceof z.ZodError) {
-    return NextResponse.json({ error: "invalidInput" }, { status: 400, headers });
+    const invalidSlug = error.issues.some((issue) => issue.path[0] === "slug" || issue.path[0] === "newSlug");
+    return NextResponse.json({ error: invalidSlug ? "invalidSlug" : "invalidInput" }, { status: 400, headers });
   }
   if (error instanceof ShortLinkError) {
     const codes: Record<string, string> = {
@@ -24,6 +25,10 @@ function failure(error: unknown) {
       "Public HTTPS origin is not configured.": "originNotConfigured",
       "Public URL must be an HTTPS origin.": "originNotConfigured",
       "Unable to allocate a unique short link.": "allocationFailed",
+      "Slug is already in use.": "slugTaken",
+      "Slug is already in use or the link changed.": "slugTakenOrChanged",
+      "Short link changed. Refresh and try again.": "slugChanged",
+      "Only sent email links can be renamed or deleted.": "emailNotSent",
     };
     const code = codes[error.message];
     if (code) return NextResponse.json({ error: code }, { status: 400, headers });
@@ -60,6 +65,17 @@ export async function PATCH(request: NextRequest) {
   try {
     if (!(await authorizeAdmin(request))) return NextResponse.json({ error: "notAuthorized" }, { status: 403, headers });
     return NextResponse.json(await updateShortLink(shortLinkCollections(await getDb()), await request.json()), { headers });
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    if (!(await authorizeAdmin(request))) return NextResponse.json({ error: "notAuthorized" }, { status: 403, headers });
+    const { slug } = ShortLinkGetInput.parse(await request.json());
+    await deleteShortLink(shortLinkCollections(await getDb()), slug);
+    return NextResponse.json({ deleted: true }, { headers });
   } catch (error) {
     return failure(error);
   }

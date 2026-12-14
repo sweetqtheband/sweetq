@@ -331,7 +331,22 @@
     "invalidEmailDestination": "El destino de un correo no puede contener datos sensibles, parámetros ni fragmentos.",
     "originNotConfigured": "No está configurado el origen público HTTPS.",
     "allocationFailed": "No se pudo generar un enlace único.",
-    "notAuthorized": "No tienes autorización para gestionar enlaces."
+    "notAuthorized": "No tienes autorización para gestionar enlaces.",
+    "slug": "Identificador del enlace",
+    "slugOptional": "Identificador personalizado (opcional)",
+    "slugHelp": "Entre 1 y 64 letras sin acentos, números, guiones o guiones bajos. Déjalo vacío para generarlo automáticamente. Algunos identificadores están reservados.",
+    "saveSlug": "Guardar identificador",
+    "slugWarning": "Al cambiar el identificador, el enlace anterior dejará de funcionar, también en correos enviados. Las estadísticas se conservan.",
+    "invalidSlug": "El identificador no es válido o está reservado.",
+    "slugTaken": "Este identificador ya está en uso.",
+    "slugTakenOrChanged": "El identificador ya está en uso o el enlace ha cambiado. Actualiza y vuelve a intentarlo.",
+    "slugChanged": "El enlace ha cambiado. Actualiza y vuelve a intentarlo.",
+    "emailNotSent": "Solo se pueden cambiar o eliminar identificadores de correos confirmados como enviados.",
+    "delete": "Eliminar enlace",
+    "deleteConfirm": "Confirmar eliminación",
+    "deleteWarning": "Esta acción es irreversible: el enlace dejará de funcionar y se eliminarán sus estadísticas del acortador, también si se incluyó en un correo.",
+    "cancel": "Cancelar",
+    "deleted": "Enlace eliminado."
   },
   "emailDashboard": {
     "title": "Seguimiento de correo",

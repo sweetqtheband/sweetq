@@ -6,7 +6,9 @@ import type { EmailRecord } from "./email/lifecycle";
 import { getTrackedLink } from "./email/tracking";
 import { isTrackableLink } from "./email/preparation";
 
-const slug = z.string().regex(/^[es][A-Za-z0-9_-]{16}$/);
+const generatedSlug = /^[es][A-Za-z0-9_-]{16}$/;
+const slug = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const customSlug = slug.refine((value) => !generatedSlug.test(value), "Reserved slug.");
 const destination = z.string().url().max(2048).superRefine((value, context) => {
   let url: URL;
   try {
@@ -20,13 +22,17 @@ const destination = z.string().url().max(2048).superRefine((value, context) => {
   }
 });
 
-export const ShortLinkCreateInput = z.object({ url: destination }).strict();
+export const ShortLinkCreateInput = z.object({ url: destination, slug: customSlug.optional() }).strict();
 export const ShortLinkUpdateInput = z.object({
   slug,
+  newSlug: customSlug.optional(),
   url: destination.optional(),
   active: z.boolean().optional(),
-}).strict().refine((value) => value.url !== undefined || value.active !== undefined, "Supply a destination or active state.");
+}).strict()
+  .refine((value) => value.url !== undefined || value.active !== undefined || value.newSlug !== undefined, "Supply a change.")
+  .refine((value) => value.newSlug === undefined || (value.url === undefined && value.active === undefined), "Change the slug separately.");
 export const ShortLinkGetInput = z.object({ slug }).strict();
+export const ShortLinkSlug = slug;
 export const ShortLinkListInput = z.object({
   limit: z.number().int().min(1).max(100).default(25),
   cursor: slug.optional(),
@@ -42,6 +48,7 @@ export type ShortLink = {
 
 type Collections = {
   links: Collection<ShortLink>;
+  aliases: Collection<{ slug: string; target: string }>;
   emails: Collection<EmailRecord>;
   events: Collection<Document>;
   emailEvents: Collection<Document>;
@@ -50,6 +57,7 @@ type Collections = {
 export function shortLinkCollections(db: Db): Collections {
   return {
     links: db.collection<ShortLink>("shortLinks"),
+    aliases: db.collection("shortLinkAliases"),
     emails: db.collection<EmailRecord>("emails"),
     events: db.collection<Document>("shortLinkEvents"),
     emailEvents: db.collection<Document>("emailEvents"),
@@ -94,6 +102,8 @@ function validateDestination(value: string) {
 export async function ensureShortLinkIndexes(c: Collections) {
   await Promise.all([
     c.links.createIndex({ slug: 1 }, { unique: true }),
+    c.aliases.createIndex({ slug: 1 }, { unique: true }),
+    c.aliases.createIndex({ target: 1 }, { unique: true }),
     c.events.createIndex({ slug: 1, occurredAt: -1 }),
   ]);
 }
@@ -107,7 +117,17 @@ export async function createShortLink(c: Collections, raw: unknown) {
     const link = { slug: `s${randomBytes(12).toString("base64url")}`, url, active: true, createdAt: now, updatedAt: now };
     try {
       await c.links.insertOne(link);
-      return { ...link, shortUrl: `${shortLinkBaseUrl()}/s/${link.slug}` };
+      if (input.slug) {
+        try {
+          await c.aliases.insertOne({ slug: input.slug, target: link.slug });
+        } catch (error) {
+          await c.links.deleteOne({ slug: link.slug });
+          if (error instanceof MongoServerError && error.code === 11000) throw new ShortLinkError("Slug is already in use.");
+          throw error;
+        }
+      }
+      const publicSlug = input.slug ?? link.slug;
+      return { ...link, slug: publicSlug, shortUrl: `${shortLinkBaseUrl()}/s/${publicSlug}` };
     } catch (error) {
       if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
     }
@@ -115,28 +135,62 @@ export async function createShortLink(c: Collections, raw: unknown) {
   throw new ShortLinkError("Unable to allocate a unique short link.");
 }
 
-export async function findShortLink(c: Collections, value: string) {
+async function findStoredLink(c: Collections, value: string) {
   const code = slug.parse(value);
-  if (code.startsWith("s")) {
-    const link = await c.links.findOne({ slug: code }, { projection: { _id: 0 } });
+  const alias = generatedSlug.test(code)
+    ? await c.aliases.findOne({ target: code })
+    : await c.aliases.findOne({ slug: code });
+  if (generatedSlug.test(code) && alias) return null;
+  const target = generatedSlug.test(code) ? code : alias?.target;
+  if (!target) return null;
+  if (target.startsWith("s")) {
+    const link = await c.links.findOne({ slug: target }, { projection: { _id: 0 } });
     return link ? { ...link, source: "standalone" as const } : null;
   }
-  const email = await c.emails.findOne({ "trackingLinks.shortSlug": code });
-  const link = email?.trackingLinks?.find((item) => item.shortSlug === code);
+  const email = await c.emails.findOne({ "trackingLinks.shortSlug": target });
+  const link = email?.trackingLinks?.find((item) => item.shortSlug === target);
   if (!email || !link) return null;
   return {
-    slug: code, url: link.url, active: link.shortActive !== false,
+    slug: target, url: link.url, active: link.shortActive !== false,
     createdAt: email.preparedAt, updatedAt: email.updatedAt, source: "email" as const,
-    emailId: email._id.toHexString(), subject: email.subject,
+    emailId: email._id.toHexString(), subject: email.subject, sendStatus: email.sendStatus,
   };
+}
+
+export async function findShortLink(c: Collections, value: string) {
+  const link = await findStoredLink(c, value);
+  return link ? { ...link, slug: value } : null;
 }
 
 export async function updateShortLink(c: Collections, raw: unknown) {
   const input = ShortLinkUpdateInput.parse(raw);
+  const existing = await findStoredLink(c, input.slug);
+  if (!existing) throw new ShortLinkError("Short link not found.");
+  if (input.newSlug !== undefined) {
+    if (existing.source === "email" && existing.sendStatus !== "sent") {
+      throw new ShortLinkError("Only sent email links can be renamed or deleted.");
+    }
+    if (input.newSlug === input.slug) return findShortLink(c, input.slug);
+    await ensureShortLinkIndexes(c);
+    try {
+      const result = await c.aliases.updateOne(
+        generatedSlug.test(input.slug)
+          ? { target: existing.slug, slug: { $exists: false } }
+          : { target: existing.slug, slug: input.slug },
+        { $set: { slug: input.newSlug }, $setOnInsert: { target: existing.slug } },
+        { upsert: generatedSlug.test(input.slug) }
+      );
+      if (!result.matchedCount && !result.upsertedCount) throw new ShortLinkError("Short link changed. Refresh and try again.");
+    } catch (error) {
+      if (error instanceof MongoServerError && error.code === 11000) throw new ShortLinkError("Slug is already in use or the link changed.");
+      throw error;
+    }
+    return findShortLink(c, input.newSlug);
+  }
   const url = input.url !== undefined ? validateDestination(input.url) : undefined;
   const now = new Date();
-  if (input.slug.startsWith("s")) {
-    const result = await c.links.updateOne({ slug: input.slug }, {
+  if (existing.source === "standalone") {
+    const result = await c.links.updateOne({ slug: existing.slug }, {
       $set: { ...(url !== undefined ? { url } : {}), ...(input.active !== undefined ? { active: input.active } : {}), updatedAt: now },
     });
     if (!result.matchedCount) throw new ShortLinkError("Short link not found.");
@@ -145,7 +199,7 @@ export async function updateShortLink(c: Collections, raw: unknown) {
       throw new ShortLinkError("Email tracking destinations cannot contain sensitive data, queries or fragments.");
     }
     const result = await c.emails.updateOne(
-      { "trackingLinks.shortSlug": input.slug },
+      { "trackingLinks.shortSlug": existing.slug },
       { $set: {
         ...(url !== undefined ? { "trackingLinks.$.url": url } : {}),
         ...(input.active !== undefined ? { "trackingLinks.$.shortActive": input.active } : {}),
@@ -155,6 +209,26 @@ export async function updateShortLink(c: Collections, raw: unknown) {
     if (!result.matchedCount) throw new ShortLinkError("Short link not found.");
   }
   return findShortLink(c, input.slug);
+}
+
+export async function deleteShortLink(c: Collections, value: string) {
+  const link = await findStoredLink(c, value);
+  if (!link) throw new ShortLinkError("Short link not found.");
+  if (link.source === "email" && link.sendStatus !== "sent") {
+    throw new ShortLinkError("Only sent email links can be renamed or deleted.");
+  }
+  if (link.source === "standalone") {
+    const result = await c.links.deleteOne({ slug: link.slug });
+    if (!result.deletedCount) throw new ShortLinkError("Short link not found.");
+  } else {
+    const result = await c.emails.updateOne(
+      { "trackingLinks.shortSlug": link.slug, sendStatus: "sent" },
+      { $unset: { "trackingLinks.$.shortSlug": "", "trackingLinks.$.shortActive": "" }, $set: { updatedAt: new Date() } }
+    );
+    if (!result.matchedCount) throw new ShortLinkError("Short link not found.");
+  }
+  await c.aliases.deleteOne({ target: link.slug });
+  await c.events.deleteMany({ slug: link.slug });
 }
 
 export async function listShortLinks(c: Collections, raw: unknown) {
@@ -178,12 +252,18 @@ export async function listShortLinks(c: Collections, raw: unknown) {
     ...standalone.map((item) => ({ ...item, source: "standalone" as const })),
     ...emailLinks.map((item) => ({ ...item, source: "email" as const })),
   ].sort((a, b) => a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
-  const items = all.slice(0, input.limit).map((item) => ({ ...item, shortUrl: `${shortLinkBaseUrl()}/s/${item.slug}` }));
-  return { items, has_more: all.length > input.limit, next_cursor: all.length > input.limit ? items[items.length - 1].slug : null };
+  const selected = all.slice(0, input.limit);
+  const aliases = await c.aliases.find({ target: { $in: selected.map((item) => item.slug) } }).toArray();
+  const aliasByTarget = new Map(aliases.map((item) => [item.target, item.slug]));
+  const items = selected.map((item) => {
+    const publicSlug = aliasByTarget.get(item.slug) ?? item.slug;
+    return { ...item, slug: publicSlug, shortUrl: `${shortLinkBaseUrl()}/s/${publicSlug}` };
+  });
+  return { items, has_more: all.length > input.limit, next_cursor: all.length > input.limit ? selected[selected.length - 1].slug : null };
 }
 
 export async function getShortLinkStats(c: Collections, value: string) {
-  const link = await findShortLink(c, value);
+  const link = await findStoredLink(c, value);
   if (!link) throw new ShortLinkError("Short link not found.");
   await ensureShortLinkIndexes(c);
   const [stats] = await c.events.aggregate<{
@@ -201,7 +281,7 @@ export async function getShortLinkStats(c: Collections, value: string) {
     } },
   ]).toArray();
   return {
-    link: { ...link, shortUrl: `${shortLinkBaseUrl()}/s/${link.slug}` },
+    link: { ...link, slug: value, shortUrl: `${shortLinkBaseUrl()}/s/${value}` },
     clicks: stats?.totals[0]?.clicks ?? 0,
     firstClick: stats?.totals[0]?.firstClick ?? null,
     lastClick: stats?.totals[0]?.lastClick ?? null,
@@ -230,7 +310,9 @@ function clickMetadata(headers: Headers) {
 }
 
 export async function resolveShortLink(c: Collections, value: string, headers: Headers) {
-  const code = slug.parse(value);
+  const linkRecord = await findStoredLink(c, value);
+  if (!linkRecord) return null;
+  const code = linkRecord.slug;
   const occurredAt = new Date();
   if (code.startsWith("s")) {
     const link = await c.links.findOne({ slug: code, active: true });
