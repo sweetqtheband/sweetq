@@ -3,7 +3,9 @@ import { register } from "node:module";
 import { test } from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { normalizeGigDate } from "../app/(pages)/home/helpers";
+import { gigDateToLocalDate, localDateToGigDate, normalizeGigDate } from "../app/(pages)/home/helpers";
+import { Gigs } from "../app/services/gigs";
+import { FIELD_TYPES } from "../app/constants";
 import { legacyVideos, parseVideos } from "../app/(pages)/home/video-config";
 import { googleMapEmbed, youtubeEmbed, youtubeThumbnail } from "../app/(pages)/home/links";
 import { Model as NewsModel, validateNews, normalizeNewsType } from "../app/models/news";
@@ -19,6 +21,41 @@ import { ObjectId } from "mongodb";
 import { JSDOM } from "jsdom";
 
 register("./fixtures/style-loader.mjs", import.meta.url);
+
+test("concert calendar dates survive timezone changes and legacy Madrid midnight timestamps", async () => {
+  const { renderField } = await import("../app/render");
+  const previous = process.env.TZ;
+  try {
+    for (const timezone of ["Europe/Madrid", "UTC", "America/Los_Angeles", "Pacific/Kiritimati"]) {
+      process.env.TZ = timezone;
+      for (const value of ["2027-06-12", "2027-06-11T22:00:00.000Z", new Date("2027-06-11T22:00:00Z")]) {
+        assert.equal(normalizeGigDate(value), "2027-06-12");
+        assert.equal(localDateToGigDate(gigDateToLocalDate(value)!), "2027-06-12");
+        const [gig] = await Gigs.parseAll([{ _id: new ObjectId(), id: "1",
+          date: value instanceof Date ? value.toISOString() : value, hour: "20:00" }], {
+          t: () => "%D/%m/%Y",
+        });
+        assert.equal(gig.datehour, "12/06/2027 20:00");
+      }
+      assert.equal(normalizeGigDate("2027-01-11T23:00:00.000Z"), "2027-01-12");
+      assert.equal(normalizeGigDate("2027-06-12T00:00:00.000Z"), "2027-06-12");
+      assert.equal(normalizeGigDate("2027-06-11T23:00:00.000Z"), "2027-06-11");
+      let saved = "";
+      const field = renderField({
+        type: FIELD_TYPES.DATE, field: "date", value: "2027-06-11T22:00:00.000Z",
+        formState: {}, fields: Gigs.fields, translations: { locale: "en", fields: { date: "Date" } },
+        onInputHandler: (_name: string, value: string) => { saved = value; },
+      })!;
+      const picker = field.props.children.props.children;
+      assert.equal(localDateToGigDate(picker.props.value), "2027-06-12");
+      picker.props.onChange([new Date(2027, 5, 12)]);
+      assert.equal(saved, "2027-06-12");
+    }
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
 
 test("video configuration validates JSON and only allows YouTube embeds", () => {
   const items = parseVideos('[{"title":"Test","url":"https://youtu.be/_4V9ZS51sok","cover":"https://example.com/image.jpg"}]');

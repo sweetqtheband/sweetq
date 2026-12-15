@@ -2,14 +2,14 @@
 
 import {
   Button,
-  InlineNotification,
+  IconButton,
   Section,
   TableContainer,
   TableToolbar,
   TableToolbarContent,
   TextInput,
 } from "@carbon/react";
-import { Add, Renew } from "@carbon/react/icons";
+import { Add, Renew, VisualInspection } from "@carbon/react/icons";
 import {
   forwardRef,
   useCallback,
@@ -21,7 +21,9 @@ import {
 } from "react";
 import { Panel } from "@/app/components";
 import { Auth } from "@/app/services/auth";
+import { useToast } from "@/app/hooks/toast";
 import "./page.scss";
+import Loader from "../loading";
 
 type Link = {
   slug: string;
@@ -54,14 +56,13 @@ function LinkCreate({
   t: Record<string, string>;
   onCreated: () => void;
 }>) {
+  const { addToast } = useToast();
   const [url, setUrl] = useState("");
   const [slug, setSlug] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
 
   const create = async () => {
     setSaving(true);
-    setError("");
     try {
       await request("/api/short-links/admin", {
         method: "POST",
@@ -70,7 +71,7 @@ function LinkCreate({
       });
       onCreated();
     } catch (error) {
-      setError(error instanceof Error ? error.message : t.error);
+      addToast({ kind: "error", lowContrast: true, role: "alert", title: error instanceof Error ? error.message : t.error });
     } finally {
       setSaving(false);
     }
@@ -86,7 +87,6 @@ function LinkCreate({
       }}
     >
       <h3>{t.add}</h3>
-      {error ? <InlineNotification kind="error" lowContrast title={error} hideCloseButton /> : null}
       <TextInput
         id="short-link-url"
         labelText={t.url}
@@ -120,14 +120,13 @@ const LinkDetails = forwardRef<
     version: number;
   }
 >(function LinkDetails({ initialSlug, request, t, onUpdated, onDeleted, version }, ref) {
+  const { addToast } = useToast();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [editUrl, setEditUrl] = useState("");
   const [editSlug, setEditSlug] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const requestId = useRef(0);
   const currentSlug = useRef(initialSlug);
 
@@ -135,7 +134,6 @@ const LinkDetails = forwardRef<
     async (slug: string, preserveDraft = false) => {
       const id = ++requestId.current;
       setLoading(true);
-      setError("");
       try {
         const value = await request<Detail>(
           `/api/short-links/admin?slug=${encodeURIComponent(slug)}`
@@ -148,12 +146,13 @@ const LinkDetails = forwardRef<
           setEditSlug(value.link.slug);
         }
       } catch (error) {
-        if (id === requestId.current) setError(error instanceof Error ? error.message : t.error);
+        if (id === requestId.current) addToast({ kind: "error", lowContrast: true, role: "alert",
+          title: error instanceof Error ? error.message : t.error });
       } finally {
         if (id === requestId.current) setLoading(false);
       }
     },
-    [request, t.error]
+    [addToast, request, t.error]
   );
 
   useImperativeHandle(ref, () => ({ refresh: () => void load(currentSlug.current) }), [load]);
@@ -169,7 +168,8 @@ const LinkDetails = forwardRef<
         setEditSlug(value.link.slug);
       })
       .catch((error: unknown) => {
-        if (sequence.current === id) setError(error instanceof Error ? error.message : t.error);
+        if (sequence.current === id) addToast({ kind: "error", lowContrast: true, role: "alert",
+          title: error instanceof Error ? error.message : t.error });
       })
       .finally(() => {
         if (sequence.current === id) setLoading(false);
@@ -177,24 +177,22 @@ const LinkDetails = forwardRef<
     return () => {
       sequence.current++;
     };
-  }, [request, t.error]);
+  }, [addToast, request, t.error]);
 
   const update = async (change: { active: boolean }) => {
     if (!detail) return;
     setSaving(true);
-    setError("");
-    setNotice("");
     try {
       await request("/api/short-links/admin", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ slug: currentSlug.current, ...change }),
       });
-      setNotice(t.saved);
+      addToast({ kind: "success", lowContrast: true, role: "status", title: t.saved });
       onUpdated(version);
       await load(currentSlug.current, true);
     } catch (error) {
-      setError(error instanceof Error ? error.message : t.error);
+      addToast({ kind: "error", lowContrast: true, role: "alert", title: error instanceof Error ? error.message : t.error });
     } finally {
       setSaving(false);
     }
@@ -208,8 +206,6 @@ const LinkDetails = forwardRef<
     const changeUrl = url !== detail.link.url;
     if (!newSlug || !url || (!rename && !changeUrl)) return;
     setSaving(true);
-    setError("");
-    setNotice("");
     let renamed = false;
     let slug = currentSlug.current;
     try {
@@ -235,13 +231,14 @@ const LinkDetails = forwardRef<
           body: JSON.stringify({ slug, url }),
         });
       }
-      setNotice(t.saved);
+      addToast({ kind: "success", lowContrast: true, role: "status", title: t.saved });
       onUpdated(version, renamed ? slug : undefined);
       await load(slug);
     } catch (error) {
       if (renamed) onUpdated(version, slug);
       const message = error instanceof Error ? error.message : t.error;
-      setError(renamed && changeUrl ? `${t.partialSave} ${message}` : message);
+      addToast({ kind: "error", lowContrast: true, role: "alert",
+        title: renamed && changeUrl ? `${t.partialSave} ${message}` : message });
     } finally {
       setSaving(false);
     }
@@ -250,7 +247,6 @@ const LinkDetails = forwardRef<
   const remove = async () => {
     if (!detail) return;
     setSaving(true);
-    setError("");
     try {
       await request("/api/short-links/admin", {
         method: "DELETE",
@@ -259,28 +255,23 @@ const LinkDetails = forwardRef<
       });
       onDeleted(version);
     } catch (error) {
-      setError(error instanceof Error ? error.message : t.error);
+      addToast({ kind: "error", lowContrast: true, role: "alert", title: error instanceof Error ? error.message : t.error });
       setSaving(false);
     }
   };
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      setError("");
-      setNotice(t.copied);
+      addToast({ kind: "success", lowContrast: true, role: "status", title: t.copied });
     } catch {
-      setError(t.error);
+      addToast({ kind: "error", lowContrast: true, role: "alert", title: t.error });
     }
   };
   const date = (value: string | null) => (value ? new Date(value).toLocaleString() : "—");
 
   return (<>
     <div id={`short-link-detail-${initialSlug}`} className="fields short-links__details">
-      {error ? <InlineNotification kind="error" lowContrast title={error} hideCloseButton /> : null}
-      {notice ? (
-        <InlineNotification kind="success" lowContrast title={notice} hideCloseButton />
-      ) : null}
-      {loading ? <p>{t.loading}</p> : null}
+      {loading ? <Loader /> : null}
       {detail ? (
         <>
           <div className="short-links__copy-row">
@@ -357,6 +348,7 @@ const LinkDetails = forwardRef<
 export default function ShortLinksView({
   translations: t,
 }: Readonly<{ translations: Record<string, string> }>) {
+  const { addToast } = useToast();
   const [items, setItems] = useState<Link[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [selection, setSelection] = useState<
@@ -365,8 +357,6 @@ export default function ShortLinksView({
   const selectionVersion = useRef(0);
   const detailRef = useRef<DetailHandle>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const request = useCallback(
     async <T,>(path: string, init?: RequestInit): Promise<T> => {
       if (!(await Auth.isAuth())) throw new Error(t.error);
@@ -383,19 +373,18 @@ export default function ShortLinksView({
   const load = useCallback(
     async (next?: string) => {
       setLoading(true);
-      setError("");
       try {
         const query = next ? `?cursor=${encodeURIComponent(next)}` : "";
         const page = await request<LinkPage>(`/api/short-links/admin${query}`);
         setItems((current) => (next ? [...current, ...page.items] : page.items));
         setCursor(page.has_more ? page.next_cursor : null);
       } catch (error) {
-        setError(error instanceof Error ? error.message : t.error);
+        addToast({ kind: "error", lowContrast: true, role: "alert", title: error instanceof Error ? error.message : t.error });
       } finally {
         setLoading(false);
       }
     },
-    [request, t.error]
+    [addToast, request, t.error]
   );
 
   useEffect(() => {
@@ -407,7 +396,8 @@ export default function ShortLinksView({
         setCursor(page.has_more ? page.next_cursor : null);
       })
       .catch((error: unknown) => {
-        if (active) setError(error instanceof Error ? error.message : t.error);
+        if (active) addToast({ kind: "error", lowContrast: true, role: "alert",
+          title: error instanceof Error ? error.message : t.error });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -415,7 +405,7 @@ export default function ShortLinksView({
     return () => {
       active = false;
     };
-  }, [request, t.error]);
+  }, [addToast, request, t.error]);
 
   const onUpdated = useCallback(
     (version: number, slug?: string) => {
@@ -431,18 +421,18 @@ export default function ShortLinksView({
   const onDeleted = useCallback(
     (version: number) => {
       setSelection((current) => (current?.version === version ? null : current));
-      setNotice(t.deleted);
+      addToast({ kind: "success", lowContrast: true, role: "status", title: t.deleted });
       void load();
     },
-    [load, t.deleted]
+    [addToast, load, t.deleted]
   );
   const onCreated = useCallback(
     (version: number) => {
       setSelection((current) => (current?.version === version ? null : current));
-      setNotice(t.saved);
+      addToast({ kind: "success", lowContrast: true, role: "status", title: t.saved });
       void load();
     },
-    [load, t.saved]
+    [addToast, load, t.saved]
   );
   const detailContent = useMemo(() => {
     if (!selection) return null;
@@ -486,7 +476,6 @@ export default function ShortLinksView({
             <Button
               renderIcon={Add}
               onClick={() => {
-                setNotice("");
                 setSelection({ kind: "create", version: ++selectionVersion.current });
               }}
             >
@@ -494,19 +483,12 @@ export default function ShortLinksView({
             </Button>
           </TableToolbarContent>
         </TableToolbar>
-        {error ? (
-          <InlineNotification kind="error" lowContrast title={error} hideCloseButton />
-        ) : null}
-        {notice ? (
-          <InlineNotification kind="success" lowContrast title={notice} hideCloseButton />
-        ) : null}
-        {loading ? <p role="status">{t.loading}</p> : null}
+        {loading ? <Loader /> : null}
         <div className="short-links__table">
           <table className="cds--data-table cds--data-table--compact">
             <thead>
               <tr>
                 <th>{t.shortUrl}</th>
-                <th>{t.destination}</th>
                 <th>{t.source}</th>
                 <th>{t.status}</th>
               </tr>
@@ -535,16 +517,20 @@ export default function ShortLinksView({
                     }}
                   >
                     <td>
-                      <a
+                      <IconButton
+                        kind="ghost"
+                        label={t.viewFile}
+                        size="sm"
                         href={item.shortUrl}
                         target="_blank"
                         rel="noreferrer"
+                        className="short-links__link"
                         onClick={(event) => event.stopPropagation()}
                       >
-                        {item.shortUrl}
-                      </a>
+                        <VisualInspection />
+                      </IconButton>
+                      {item.shortUrl}
                     </td>
-                    <td>{item.url}</td>
                     <td>{t[item.source]}</td>
                     <td>{item.active ? t.active : t.inactive}</td>
                   </tr>
@@ -552,7 +538,7 @@ export default function ShortLinksView({
               })}
               {!loading && !items.length ? (
                 <tr>
-                  <td colSpan={4}>{t.empty}</td>
+                  <td colSpan={3}>{t.empty}</td>
                 </tr>
               ) : null}
             </tbody>

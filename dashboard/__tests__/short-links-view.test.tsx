@@ -29,6 +29,7 @@ test("short-link dashboard creates, edits and deletes links in the shared panel"
   try {
     const { Auth } = await import("../app/services/auth");
     const { default: ShortLinksView } = await import("../app/(pages)/admin/short-links/view");
+    const { ToastProvider } = await import("../app/providers/toast");
     t.mock.method(Auth, "isAuth", async () => true);
     t.mock.method(globalThis, "fetch", async (input, init) => {
       if (init?.method === "POST") {
@@ -68,8 +69,9 @@ test("short-link dashboard creates, edits and deletes links in the shared panel"
       slugTaken: "Slug already taken", invalidDestination: "Invalid destination", partialSave: "Identifier saved; destination failed.",
       clicks: "Clicks", firstClick: "First", lastClick: "Last",
       deleteConfirm: "Confirm delete", deleteWarning: "Permanently delete", cancel: "Cancel",
+      saved: "Saved", deleted: "Deleted", viewFile: "View file",
     };
-    await act(async () => root.render(<ShortLinksView translations={translations} />));
+    await act(async () => root.render(<ToastProvider><ShortLinksView translations={translations} /></ToastProvider>));
     assert.equal(dom.window.document.querySelector(".cds--data-table-header"), null);
     assert.equal(dom.window.document.getElementById("short-link-url"), null);
     assert.ok(dom.window.document.querySelector(".cds--table-toolbar"));
@@ -89,7 +91,7 @@ test("short-link dashboard creates, edits and deletes links in the shared panel"
     await setInput("short-link-slug", "custom");
     await act(async () => [...dom.window.document.querySelectorAll("button")].find((item) => item.textContent === "Create")!.click());
     assert.ok(panel.classList.contains("open"));
-    assert.match(panel.textContent!, /Slug already taken/);
+    assert.match(dom.window.document.querySelector(".toast-container")!.textContent!, /Slug already taken/);
     rejectCreate = false;
     await act(async () => [...dom.window.document.querySelectorAll("button")].find((item) => item.textContent === "Create")!.click());
     assert.deepEqual(creates, [
@@ -98,9 +100,12 @@ test("short-link dashboard creates, edits and deletes links in the shared panel"
     ]);
     assert.equal(panel.classList.contains("open"), false);
     const row = dom.window.document.querySelector<HTMLTableRowElement>(".short-links__row")!;
-    assert.equal(row.querySelector("button"), null);
     assert.equal(row.tabIndex, 0);
     const linkElement = row.querySelector("a")!;
+    assert.equal(linkElement.getAttribute("href"), link.shortUrl);
+    assert.equal(linkElement.getAttribute("target"), "_blank");
+    assert.equal(linkElement.querySelector("button"), null);
+    assert.equal(dom.window.document.getElementById(linkElement.getAttribute("aria-labelledby")!)?.textContent, "View file");
     linkElement.addEventListener("click", (event) => event.preventDefault());
     await act(async () => linkElement.click());
     assert.equal(panel.classList.contains("open"), false);
@@ -154,7 +159,7 @@ test("short-link dashboard creates, edits and deletes links in the shared panel"
       { slug: "new-name", newSlug: "another-name" },
       { slug: "another-name", url: "https://example.org/retry" },
     ]);
-    assert.match(panel.textContent!, /Identifier saved; destination failed\. Invalid destination/);
+    assert.match(dom.window.document.querySelector(".toast-container")!.textContent!, /Identifier saved; destination failed\. Invalid destination/);
     assert.equal(panel.querySelector<HTMLInputElement>("#short-link-edit")?.value, "https://example.org/retry");
     assert.equal(panel.querySelector<HTMLInputElement>("#short-link-current-url")?.value,
       "https://tracking.example.org/s/another-name");
@@ -171,6 +176,8 @@ test("short-link dashboard creates, edits and deletes links in the shared panel"
     await act(async () => [...panel.querySelectorAll("button")].find((item) => item.textContent?.endsWith("Confirm delete"))!.click());
     assert.deepEqual(deletions, ["another-name"]);
     assert.equal(panel.classList.contains("open"), false);
+    assert.match(dom.window.document.querySelector(".toast-container")!.textContent!, /Saved/);
+    assert.match(dom.window.document.querySelector(".toast-container")!.textContent!, /Deleted/);
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

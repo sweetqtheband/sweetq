@@ -33,6 +33,7 @@ import { ContentArea } from "./components";
 import Link from "next/link";
 import { Field } from "@/types/field";
 import PlaceSearcher from "./components/place-searcher";
+import { gigDateToLocalDate, localDateToGigDate } from "./(pages)/home/helpers";
 
 // Renderers
 
@@ -1079,9 +1080,10 @@ const renderDateHourPickerLabel = (params: Field) => {
 };
 
 const renderDatePicker = (params: Field, withHour: Boolean = false) => {
-  const { field, value, translations, formState, onInputHandler } = params;
+  const { field, value, translations, formState, onInputHandler, fields } = params;
 
   const defaultValue = formState[field] || value;
+  const calendarDate = !withHour && fields?.options?.[field]?.calendarDate;
   const onChangeHandler = (dateArray: Date[]) => {
     if (dateArray.length > 0) {
       const date = new Date(dateArray[0]);
@@ -1092,7 +1094,7 @@ const renderDatePicker = (params: Field, withHour: Boolean = false) => {
           date.setHours(time.getHours(), time.getMinutes(), 0, 0);
         }
       }
-      onInputHandler(field, date.toISOString());
+      onInputHandler(field, calendarDate ? localDateToGigDate(date) : date.toISOString());
     }
   };
 
@@ -1108,7 +1110,7 @@ const renderDatePicker = (params: Field, withHour: Boolean = false) => {
       datePickerType="single"
       dateFormat="d/m/Y"
       locale={translations.locale}
-      value={defaultValue ? new Date(defaultValue) : undefined}
+      value={defaultValue ? (calendarDate ? gigDateToLocalDate(defaultValue) : new Date(defaultValue)) : undefined}
       onChange={onChangeHandler}
     >
       <DatePickerInput

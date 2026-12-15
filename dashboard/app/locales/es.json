@@ -50,7 +50,9 @@
     "invalidFileName": "El nombre del archivo no es válido.",
     "fileNameInUse": "Ya existe otro documento o archivo en S3 con ese nombre.",
     "fileReplacedSaveFailed": "El archivo se ha reemplazado, pero no se han podido guardar los demás cambios. Revisa el documento antes de reintentar.",
-    "saveError": "No se ha podido guardar el documento."
+    "saveError": "No se ha podido guardar el documento.",
+    "saved": "Documento guardado.",
+    "deleted": "Documentos eliminados."
   },
   "charts": {
     "answering": "Responden",
@@ -378,6 +380,7 @@
     "loading": "Cargando…",
     "empty": "Todavía no hay enlaces cortos.",
     "shortUrl": "Enlace corto",
+    "viewFile": "Ver fichero",
     "destination": "Destino",
     "status": "Estado",
     "active": "Activo",

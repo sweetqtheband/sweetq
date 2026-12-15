@@ -13,6 +13,8 @@ export default async function DocumentsPage({ searchParams }: Readonly<{ searchP
     documentInUse: i18n.t("documents.inUse"),
     deleteError: i18n.t("documents.deleteError"),
     documentSaveError: i18n.t("documents.saveError"),
+    documentSaved: i18n.t("documents.saved"),
+    documentDeleted: i18n.t("documents.deleted"),
     invalidSlug: i18n.t("documents.invalidSlug"),
     slugTaken: i18n.t("documents.slugTaken"),
     linkMissing: i18n.t("documents.linkMissing"),

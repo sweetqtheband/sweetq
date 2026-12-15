@@ -31,7 +31,7 @@
     content: ""; position: absolute; width: 25px; height: 25px; border-radius: 50%; background: #fff;
   }
   &__icon--youtube::before { width: 15px; height: 15px; }
-  &__icon > span { position: relative; }
+  &__icon > span { position: relative; display: flex;}
   &__icon--spotify { color: #1ed760; }
   &__icon--youtube, &__icon--youtube-music { color: #f00; }
   &__icon--apple-music { color: #fa233b; }

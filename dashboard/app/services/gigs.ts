@@ -9,6 +9,7 @@ import { Cities } from "./cities";
 import { Bands } from "./bands";
 import { onDelete, onSave } from "./_methods";
 import { GooglePlace } from "./google/places";
+import { gigDateToLocalDate } from "../(pages)/home/helpers";
 
 const client = axios.create({
   baseURL: `${process.env.NEXT_PUBLIC_API_URI}/gigs`,
@@ -32,6 +33,9 @@ export const Types = {
 };
 
 export const Options = {
+  date: {
+    calendarDate: true,
+  },
   status: {
     options: [
       {
@@ -74,9 +78,10 @@ const fields = {
 // Parse all function
 const parseAll = async (data: Gig[] = [], i18n: any) => {
   return data.map((item: any) => {
+    const date = gigDateToLocalDate(item.date);
     return {
       ...item,
-      datehour: `${dateFormat(new Date(item.date), "short.date", i18n)} ${item.hour ?? ""}`,
+      datehour: `${date ? dateFormat(date, "short.date", i18n) : ""} ${item.hour ?? ""}`,
     };
   });
 };

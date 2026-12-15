@@ -59,12 +59,11 @@
     background: var(--light-bg-color);
     box-sizing: border-box;
     flex-wrap: nowrap;
-    gap: 0.5rem;
     justify-content: space-between;
     z-index: 3;
 
     .cds--btn {
-      padding-inline: 0.75rem 2rem;
+      padding-inline: 0.75rem 3rem;
       white-space: nowrap;
     }
 
@@ -76,7 +75,6 @@
   &__footer-actions {
     display: flex;
     flex-wrap: nowrap;
-    gap: 0.5rem;
   }
 
   @media (max-width: 360px) {
@@ -118,5 +116,10 @@
       outline: 2px solid var(--cds-focus);
       outline-offset: -2px;
     }
+  }
+
+  &__link {
+    vertical-align: middle;
+    margin-right: var(--padding);
   }
 }

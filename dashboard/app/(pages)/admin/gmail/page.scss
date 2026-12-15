@@ -1,3 +1,5 @@
+@use "@scss/mixins" as *;
+
 .gmail-dashboard {
   --cds-body-02-font-size: 0.9rem;
 
@@ -44,13 +46,23 @@
   }
 
   &__stat {
-    display: flex;
-    flex: 1 1 max(16rem, calc(50% - 0.5rem));
-    flex-direction: column;
-    min-width: 0;
-    gap: 0.5rem;
-    padding: 1rem;
-    background: var(--cds-layer-01, #f4f4f4);
+    width: 100%;
+    h5 {
+      padding: 0 0 var(--padding);
+    }
+  }
+
+  @include breakpoint(mobile) {
+    &__stat {
+      width: auto;
+      display: flex;
+      flex: 1 1 max(16rem, calc(50% - 0.5rem));
+      flex-direction: column;
+      min-width: 0;
+      gap: 0.5rem;
+      padding: 1rem;
+      background: var(--cds-layer-01, #f4f4f4);
+    }
   }
 
   &__panel,

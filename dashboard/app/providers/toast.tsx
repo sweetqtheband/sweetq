@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { ToastContext, type Toast } from "@/app/hooks/toast";
 import { InlineNotification } from "@carbon/react/lib/components/Notification/Notification";
 import { uuid } from "@/app/utils";
@@ -8,11 +8,11 @@ import { uuid } from "@/app/utils";
 function useToastState() {
     const [toasts, setToasts] = useState<Array<Toast>>([]);
 
-    const addToast = ({ kind, lowContrast, role, statusIconDescription, title, subtitle }: Omit<Toast, "id">) => {
+    const addToast = useCallback(({ kind, lowContrast, role, statusIconDescription, title, subtitle }: Omit<Toast, "id">) => {
         const id = uuid();
         setToasts((prevToasts) => [...prevToasts, { id, kind, lowContrast, role, statusIconDescription, title, subtitle }]);
         return id;
-    };
+    }, []);
 
     const updateToast = (id: string, updatedToast: Partial<Toast>) => {
         setToasts((prevToasts) =>

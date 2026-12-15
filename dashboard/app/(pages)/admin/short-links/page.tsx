@@ -2,7 +2,7 @@ import i18n from "@/app/services/translate";
 import ShortLinksView from "./view";
 
 const keys = [
-  "url", "create", "refresh", "loading", "empty", "shortUrl",
+  "url", "create", "refresh", "loading", "empty", "shortUrl", "viewFile",
   "destination", "status", "active", "inactive", "source", "email", "standalone",
   "clicks", "firstClick", "lastClick", "devices", "referrers", "none",
   "save", "disable", "enable", "loadMore", "error", "saved", "note", "copy", "copied",

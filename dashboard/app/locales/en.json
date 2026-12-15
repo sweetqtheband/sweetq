@@ -50,7 +50,9 @@
     "invalidFileName": "The file name is invalid.",
     "fileNameInUse": "Another document or S3 file already uses that name.",
     "fileReplacedSaveFailed": "The file was replaced, but the other changes could not be saved. Check the document before retrying.",
-    "saveError": "Could not save the document."
+    "saveError": "Could not save the document.",
+    "saved": "Document saved.",
+    "deleted": "Documents deleted."
   },
   "charts": {
     "answering": "Answering",
@@ -378,6 +380,7 @@
     "loading": "Loading…",
     "empty": "No short links yet.",
     "shortUrl": "Short URL",
+    "viewFile": "View file",
     "destination": "Destination",
     "status": "Status",
     "active": "Active",

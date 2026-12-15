@@ -31,9 +31,12 @@ test("email details use the shared panel and ignore late responses after closing
   let resolveFirst!: (response: Response) => void;
   let resolveSecond!: (response: Response) => void;
   let detailCalls = 0;
+  let failList = false;
+  let listCalls = 0;
   try {
     const { Auth } = await import("../app/services/auth");
     const { default: GmailView } = await import("../app/(pages)/admin/gmail/view");
+    const { ToastProvider } = await import("../app/providers/toast");
     t.mock.method(Auth, "isAuth", async () => true);
     t.mock.method(globalThis, "fetch", async (input) => {
       if (String(input).includes("emailId=")) {
@@ -45,29 +48,27 @@ test("email details use the shared panel and ignore late responses after closing
         if (detailCalls === 2) return new Promise<Response>((resolve) => { resolveSecond = resolve; });
         return Response.json(details);
       }
+      listCalls++;
+      if (failList) return Response.json({ error: "Could not load emails" }, { status: 500 });
       return Response.json({ emails: { items: [email], has_more: false, next_cursor: null }, stats: {} });
     });
-    await act(async () => root.render(<GmailView translations={{
+    await act(async () => root.render(<ToastProvider><GmailView translations={{
       title: "Tracking", stats: "Summary", noEvents: "No events", loadMore: "Load more", refresh: "Refresh",
       event_click: "Clic", event_open: "Apertura", reliability_low: "Baja", trackedLinks: "Links", events: "Events",
-    }} />));
+    }} /></ToastProvider>));
     assert.doesNotMatch(dom.window.document.body.textContent!, /Summary/);
     assert.equal(dom.window.document.querySelector(".cds--data-table-header"), null);
     assert.ok(dom.window.document.querySelector(".cds--table-toolbar"));
     const row = dom.window.document.querySelector<HTMLTableRowElement>(".gmail-dashboard__email-row")!;
-    const button = row.querySelector<HTMLButtonElement>("button")!;
     await act(async () => row.cells[1].click());
-    assert.equal(button.getAttribute("aria-expanded"), "true");
     assert.ok(dom.window.document.getElementById("gmail-detail-email-1"));
 
     await act(async () => row.cells[1].click());
-    assert.equal(button.getAttribute("aria-expanded"), "false");
     assert.equal(dom.window.document.getElementById("gmail-detail-email-1"), null);
     await act(async () => resolveFirst(Response.json(details)));
     assert.equal(dom.window.document.getElementById("gmail-detail-email-1"), null);
 
-    await act(async () => button.click());
-    assert.equal(button.getAttribute("aria-expanded"), "true");
+    await act(async () => row.click());
     const panel = dom.window.document.querySelector<HTMLElement>(".panel")!;
     assert.ok(panel.classList.contains("open"));
     assert.ok(panel.querySelector(".close svg"));
@@ -76,10 +77,8 @@ test("email details use the shared panel and ignore late responses after closing
     await act(async () => resolveSecond(Response.json(details)));
     assert.equal(panel.classList.contains("open"), false);
     await act(async () => panel.dispatchEvent(new dom.window.Event("transitionend")));
-    assert.equal(button.getAttribute("aria-expanded"), "false");
 
-    await act(async () => button.click());
-    assert.equal(button.getAttribute("aria-expanded"), "true");
+    await act(async () => row.click());
     const detail = dom.window.document.getElementById("gmail-detail-email-1")!;
     assert.equal(detail.querySelector("h3")?.textContent, "Music");
     const cards = detail.querySelectorAll(".gmail-dashboard__statistics > .gmail-dashboard__stat");
@@ -97,7 +96,10 @@ test("email details use the shared panel and ignore late responses after closing
     assert.doesNotMatch(detail.textContent!, /Apertura/);
     await act(async () => panel.querySelector<HTMLElement>(".close")!.click());
     await act(async () => panel.dispatchEvent(new dom.window.Event("transitionend")));
-    assert.equal(button.getAttribute("aria-expanded"), "false");
+    failList = true;
+    await act(async () => [...dom.window.document.querySelectorAll("button")].find((item) => item.textContent === "Refresh")!.click());
+    assert.match(dom.window.document.querySelector(".toast-container")!.textContent!, /Could not load emails/);
+    assert.equal(listCalls, 3);
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

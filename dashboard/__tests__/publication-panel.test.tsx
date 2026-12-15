@@ -12,6 +12,7 @@ import { Documents } from "../app/services/documents";
 import { Config } from "../app/services/config";
 import { News } from "../app/services/news";
 import { Videos } from "../app/services/videos";
+import { AxiosHeaders } from "axios";
 
 register("./fixtures/style-loader.mjs", import.meta.url);
 
@@ -181,6 +182,75 @@ test("configuration panel saves the selected press kit document", async () => {
     });
   }
 });
+
+test("documents report save and delete results through toasts", async (t) => {
+    const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/admin/documents" });
+    Object.defineProperty(dom.window, "matchMedia", {
+      value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    });
+
+    const keys = ["window", "document", "navigator", "Element", "HTMLElement", "Node", "Event",
+      "MutationObserver", "getComputedStyle", "IS_REACT_ACT_ENVIRONMENT", "React"] as const;
+    const old = keys.map((key) => Object.getOwnPropertyDescriptor(globalThis, key));
+    for (const key of ["window", "document", "navigator", "Element", "HTMLElement", "Node", "Event", "MutationObserver", "getComputedStyle"] as const) {
+      Object.defineProperty(globalThis, key, { value: key === "window" ? dom.window : dom.window[key], configurable: true });
+    }
+    Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { value: true, configurable: true });
+    Object.defineProperty(globalThis, "React", { value: React, configurable: true });
+    const { createRoot } = await import("react-dom/client");
+    const root = createRoot(dom.window.document.getElementById("root")!);
+    try {
+      const { default: DocumentsView } = await import("../app/(pages)/admin/documents/view");
+      const { ToastProvider } = await import("../app/providers/toast");
+      const { SearchParamsContext, PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime.js");
+      const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime.js");
+      const router = { replace() {}, push() {}, prefetch() {}, back() {}, forward() {}, refresh() {} };
+      let saveFails = true;
+      t.mock.method(Documents, "getMethods", () => ({
+        onSave: async (data: Record<string, unknown>) => saveFails ? false : ({ data }),
+      }));
+      t.mock.method(Documents, "deleteSelected", async () => ({
+        data: {}, status: 200, statusText: "OK", headers: {}, config: { headers: new AxiosHeaders() },
+      }));
+      const i18n = createInstance();
+      await i18n.init({ lng: "en", resources: { en: { translation: en } } });
+      const translations = {
+        ...Documents.getTranslations({ i18n, t: i18n.t.bind(i18n) }, Documents),
+        ...i18n.t("actions", { returnObjects: true }),
+        save: "Save", close: "Close", delete: "Delete", cancel: "Cancel",
+        documentSaved: "Document saved", documentDeleted: "Documents deleted", documentSaveError: "Document save failed",
+      };
+      await act(async () => root.render(
+        <ToastProvider><AppRouterContext.Provider value={router}>
+          <PathnameContext.Provider value="/admin/documents">
+            <SearchParamsContext.Provider value={new URLSearchParams()}>
+              <DocumentsView fields={Documents.fields} translations={translations} pages={1} limit={10}
+                headers={[{ key: "name", header: "Name" }]} items={[{ _id: "1", name: "Kit" }]} />
+            </SearchParamsContext.Provider>
+          </PathnameContext.Provider>
+        </AppRouterContext.Provider></ToastProvider>
+      ));
+      await act(async () => dom.window.document.querySelector<HTMLElement>("tbody .cell-name")!.click());
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+      await act(async () => [...dom.window.document.querySelectorAll("button")].find((button) => button.textContent === "Save")!.click());
+      assert.match(dom.window.document.querySelector(".toast-container")!.textContent!, /Document save failed/);
+      saveFails = false;
+      await act(async () => [...dom.window.document.querySelectorAll("button")].find((button) => button.textContent === "Save")!.click());
+      assert.match(dom.window.document.querySelector(".toast-container")!.textContent!, /Document saved/);
+      await act(async () => dom.window.document.querySelector<HTMLInputElement>("tbody input[type=checkbox]")!.click());
+      await act(async () => [...dom.window.document.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Delete")!.click());
+      await act(async () => dom.window.document.querySelector<HTMLButtonElement>('[role="dialog"] .cds--btn--danger')!.click());
+      assert.match(dom.window.document.querySelector(".toast-container")!.textContent!, /Documents deleted/);
+    } finally {
+      await act(async () => root.unmount());
+      await new Promise((resolve) => setTimeout(resolve, 2200));
+      dom.window.close();
+      keys.forEach((key, index) => {
+        if (old[index]) Object.defineProperty(globalThis, key, old[index]!);
+        else Reflect.deleteProperty(globalThis, key);
+      });
+    }
+  });
 
 test("document panel displays its saved file and accepts only one PDF or ZIP", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/admin/documents" });

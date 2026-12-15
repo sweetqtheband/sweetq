@@ -2,7 +2,6 @@
 
 import {
   Button,
-  InlineNotification,
   Section,
   TableContainer,
   TableToolbar,
@@ -17,10 +16,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { ChevronRight, Renew } from "@carbon/react/icons";
+import { Renew } from "@carbon/react/icons";
 import { Panel } from "@/app/components";
 import { Auth } from "@/app/services/auth";
+import { useToast } from "@/app/hooks/toast";
 import "./page.scss";
+import Loader from "../loading";
 
 type EmailItem = {
   _id: string;
@@ -69,6 +70,7 @@ const EmailDetails = forwardRef<
     translations: Record<string, string>;
   }
 >(function EmailDetails({ email, request, translations }, ref) {
+  const { addToast } = useToast();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [links, setLinks] = useState<LinkItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -91,13 +93,15 @@ const EmailDetails = forwardRef<
         setLinks(data.links);
       } catch (requestError) {
         if (requestId.current === id) {
-          setError(requestError instanceof Error ? requestError.message : translations.loadError);
+          const message = requestError instanceof Error ? requestError.message : translations.loadError;
+          setError(message);
+          addToast({ kind: "error", lowContrast: true, role: "alert", title: message });
         }
       } finally {
         if (requestId.current === id) setLoading(false);
       }
     },
-    [email._id, request, translations.loadError]
+    [addToast, email._id, request, translations.loadError]
   );
 
   useImperativeHandle(ref, () => ({ refresh: () => void load() }), [load]);
@@ -114,7 +118,9 @@ const EmailDetails = forwardRef<
       })
       .catch((requestError: unknown) => {
         if (requestId.current === id) {
-          setError(requestError instanceof Error ? requestError.message : translations.loadError);
+          const message = requestError instanceof Error ? requestError.message : translations.loadError;
+          setError(message);
+          addToast({ kind: "error", lowContrast: true, role: "alert", title: message });
         }
       })
       .finally(() => {
@@ -123,7 +129,7 @@ const EmailDetails = forwardRef<
     return () => {
       sequence.current++;
     };
-  }, [email._id, request, translations.loadError]);
+  }, [addToast, email._id, request, translations.loadError]);
 
   const date = (value?: string | null) => (value ? new Date(value).toLocaleString() : "—");
   const label = (prefix: string, value: string) => translations[`${prefix}_${value}`] ?? value;
@@ -132,7 +138,6 @@ const EmailDetails = forwardRef<
     <section id={`gmail-detail-${email._id}`} className="fields gmail-dashboard__events">
       <h3>{email.subject || "—"}</h3>
       <p>{translations.resourceNote}</p>
-      {error ? <InlineNotification kind="error" lowContrast title={error} hideCloseButton /> : null}
       <div className="gmail-dashboard__statistics">
         {links.length ? (
           <section className="gmail-dashboard__stat">
@@ -186,7 +191,7 @@ const EmailDetails = forwardRef<
               </tbody>
             </table>
           </div>
-          {loading ? <p>{translations.loading}</p> : null}
+          {loading ? <Loader /> : null}
           {cursor ? (
             <Button kind="ghost" disabled={loading} onClick={() => void load(cursor)}>
               {translations.loadMore}
@@ -201,13 +206,13 @@ const EmailDetails = forwardRef<
 export default function GmailView({
   translations,
 }: Readonly<{ translations: Record<string, string> }>) {
+  const { addToast } = useToast();
   const [emails, setEmails] = useState<EmailItem[]>([]);
   const [page, setPage] = useState<PageResult | null>(null);
   const detailRef = useRef<DetailHandle>(null);
   const selectionVersion = useRef(0);
   const [selectedEmail, setSelectedEmail] = useState<EmailItem | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
   const request = useCallback(
     async (url: string, init?: RequestInit) => {
@@ -230,19 +235,19 @@ export default function GmailView({
   const loadData = useCallback(
     async (cursor?: string, append = false) => {
       setLoading(true);
-      setError("");
       try {
         const query = new URLSearchParams({ limit: "25" });
         if (cursor) query.set("cursor", cursor);
         const data: AdminData = await request(`/api/email/admin?${query}`);
         applyData(data, append);
       } catch (requestError) {
-        setError(requestError instanceof Error ? requestError.message : translations.loadError);
+        addToast({ kind: "error", lowContrast: true, role: "alert",
+          title: requestError instanceof Error ? requestError.message : translations.loadError });
       } finally {
         setLoading(false);
       }
     },
-    [applyData, request, translations.loadError]
+    [addToast, applyData, request, translations.loadError]
   );
 
   useEffect(() => {
@@ -253,8 +258,8 @@ export default function GmailView({
         applyData(data);
       })
       .catch((requestError: unknown) => {
-        if (active)
-          setError(requestError instanceof Error ? requestError.message : translations.loadError);
+        if (active) addToast({ kind: "error", lowContrast: true, role: "alert",
+          title: requestError instanceof Error ? requestError.message : translations.loadError });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -262,7 +267,7 @@ export default function GmailView({
     return () => {
       active = false;
     };
-  }, [applyData, request, translations.loadError]);
+  }, [addToast, applyData, request, translations.loadError]);
 
   const toggleDetails = (email: EmailItem) => {
     selectionVersion.current++;
@@ -306,10 +311,7 @@ export default function GmailView({
             </Button>
           </TableToolbarContent>
         </TableToolbar>
-        {error ? (
-          <InlineNotification kind="error" lowContrast title={error} hideCloseButton />
-        ) : null}
-        {loading ? <p role="status">{translations.loading}</p> : null}
+        {loading ? <Loader /> : null}
         <div className="gmail-dashboard__table-wrap">
           <table className="cds--data-table cds--data-table--compact">
             <thead>
@@ -331,17 +333,7 @@ export default function GmailView({
                     className="gmail-dashboard__email-row"
                     onClick={() => toggleDetails(email)}
                   >
-                    <td>
-                      <Button
-                        kind="ghost"
-                        size="sm"
-                        aria-expanded={expanded}
-                        aria-controls={expanded ? `gmail-detail-${email._id}` : undefined}
-                      >
-                        <ChevronRight aria-hidden="true" />
-                        {email.subject || "—"}
-                      </Button>
-                    </td>
+                    <td>{email.subject || "—"}</td>
                     <td>{recipientText(email)}</td>
                     <td>{date(email.preparedAt)}</td>
                     <td>{label("status", email.sendStatus)}</td>
