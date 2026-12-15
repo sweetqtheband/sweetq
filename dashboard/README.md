@@ -342,6 +342,16 @@ ausentes. Tras la confirmación explícita de estos efectos, ChatGPT invoca
 `instagram_start_import` con los mismos archivos, el hash y `confirmed: true`.
 Si las listas han cambiado desde la vista previa, debe repetirla.
 
+La tarea diaria autorizada por el propietario usa `instagram_start_daily_import`
+con los mismos archivos y `preview_hash`, pero sin `confirmed`. Esta vía está
+desactivada por defecto. Para habilitarla en producción, configura la variable
+`MCP_INSTAGRAM_DAILY_IMPORT_ENABLED=true` en el entorno de despliegue (variable
+del entorno `production` de GitHub Actions) y vuelve a desplegar. La tarea debe
+verificar un aviso de fin y que los archivos formen una única exportación completa
+antes de previsualizar y ejecutar. Si falta alguna parte o no se puede acreditar
+que el lote está completo, no debe iniciar la importación. La operación aplica
+las mismas bajas y eliminaciones que el flujo manual.
+
 `instagram_import_status` consulta el progreso y el resultado. El proceso y su
 estado viven en la memoria del servidor, como la importación del panel: un
 reinicio puede interrumpirlo o hacer que el estado deje de estar disponible.

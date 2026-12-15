@@ -18,6 +18,7 @@ jobs:
       GMAIL_OAUTH_CLIENT_SECRET: ${{ secrets.GMAIL_OAUTH_CLIENT_SECRET }}
       GMAIL_OAUTH_ENCRYPTION_KEY: ${{ secrets.GMAIL_OAUTH_ENCRYPTION_KEY }}
       EMAIL_TRACKING_BASE_URL: ${{ vars.EMAIL_TRACKING_BASE_URL }}
+      MCP_INSTAGRAM_DAILY_IMPORT_ENABLED: ${{ vars.MCP_INSTAGRAM_DAILY_IMPORT_ENABLED }}
     steps:
       - name: Validar configuración OAuth de Gmail
         shell: bash
@@ -47,7 +48,7 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: MCP_OAUTH_ISSUER,MCP_OAUTH_COOKIE_KEY,MCP_OAUTH_JWKS,GMAIL_OAUTH_CLIENT_ID,GMAIL_OAUTH_CLIENT_SECRET,GMAIL_OAUTH_ENCRYPTION_KEY,EMAIL_TRACKING_BASE_URL
+          envs: MCP_OAUTH_ISSUER,MCP_OAUTH_COOKIE_KEY,MCP_OAUTH_JWKS,GMAIL_OAUTH_CLIENT_ID,GMAIL_OAUTH_CLIENT_SECRET,GMAIL_OAUTH_ENCRYPTION_KEY,EMAIL_TRACKING_BASE_URL,MCP_INSTAGRAM_DAILY_IMPORT_ENABLED
           script: |
             set -e
             if [ -n "$MCP_OAUTH_ISSUER$MCP_OAUTH_COOKIE_KEY$MCP_OAUTH_JWKS" ] &&
@@ -99,6 +100,9 @@ jobs:
               echo "API_INSTAGRAM_VERSION=${{ vars.API_INSTAGRAM_VERSION }}"
               echo "PLACES_API_KEY=${{ secrets.PLACES_API_KEY }}"
               echo "MCP_READ_TOKEN=${{ secrets.MCP_READ_TOKEN }}"
+              if [ "$MCP_INSTAGRAM_DAILY_IMPORT_ENABLED" = "true" ]; then
+                printf "MCP_INSTAGRAM_DAILY_IMPORT_ENABLED=true\n"
+              fi
               echo "INSTAGRAM_SYNC_ADMIN_TOKEN=${{ secrets.INSTAGRAM_SYNC_ADMIN_TOKEN }}"
               printf "GMAIL_OAUTH_CLIENT_ID=%s\n" "$GMAIL_OAUTH_CLIENT_ID"
               printf "GMAIL_OAUTH_CLIENT_SECRET=%s\n" "$GMAIL_OAUTH_CLIENT_SECRET"

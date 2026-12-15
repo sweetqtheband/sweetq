@@ -12,23 +12,29 @@ const files = z.object({
   followers: z.array(fileInput).min(1).max(20),
   following: z.array(fileInput).min(1).max(20),
 }).strict();
-const startInput = files.extend({
+const dailyStartInput = files.extend({
   preview_hash: z.string().regex(/^[a-f0-9]{64}$/),
-  confirmed: z.literal(true),
 });
+const startInput = dailyStartInput.extend({ confirmed: z.literal(true) });
+const dailyStartName = "instagram_start_daily_import";
 const statusInput = z.object({ import_id: z.string().uuid() }).strict();
 const fileParams = ["followers", "following"];
 
 export const instagramImportTools = [
   {
     name: "instagram_preview_import",
-    description: "Preview an Instagram HTML export import. Supply every followers and following file. The import marks absent followers as unfollowed and permanently removes absent followings. Show the counts and ask the user to confirm the files are complete before starting.",
+    description: "Preview an Instagram HTML export import. Supply every followers and following file. The import marks absent followers as unfollowed and permanently removes absent followings. For manual imports, show the counts and ask the user to confirm the files are complete before starting. The owner-enabled daily tool is reserved for verified complete scheduled exports.",
     schema: files, readOnly: true, fileParams,
   },
   {
     name: "instagram_start_import",
     description: "Start the previously previewed Instagram import using the same files and preview_hash. Only set confirmed=true after explicit user confirmation of the complete files and the deletion of absent followings. Poll instagram_import_status until completed or error.",
     schema: startInput, readOnly: false, destructive: true, fileParams,
+  },
+  {
+    name: dailyStartName,
+    description: "Run the owner-enabled Sweet Q daily Instagram import without per-run confirmation. Use only in the authorized daily workflow after verifying the complete HTML export (every followers and following part) belongs to one finished batch. Pass the same files and preview_hash from instagram_preview_import. Permanently deletes absent followings and marks absent followers as unfollowed. Poll instagram_import_status until completed or error; inspect state before retrying.",
+    schema: dailyStartInput, readOnly: false, destructive: true, fileParams,
   },
   {
     name: "instagram_import_status",
@@ -135,11 +141,15 @@ export async function executeInstagramImportTool(
   if (name === "instagram_preview_import") {
     return (await prepare(db, files.parse(raw), download)).preview;
   }
-  if (name === "instagram_start_import") {
-    const input = startInput.parse(raw);
+  if (name === "instagram_start_import" || name === dailyStartName) {
+    const daily = name === dailyStartName;
+    if (daily && process.env.MCP_INSTAGRAM_DAILY_IMPORT_ENABLED !== "true") {
+      throw new WebContentError("Daily Instagram imports are disabled. The owner must enable this workflow on the server.");
+    }
+    const input = daily ? dailyStartInput.parse(raw) : startInput.parse(raw);
     const { data, preview } = await prepare(db, input, download);
     if (preview.preview_hash !== input.preview_hash) {
-      throw new WebContentError("The files or Instagram records changed since the preview. Preview again before confirming.");
+      throw new WebContentError("The files or Instagram records changed since the preview. Run a new preview before importing.");
     }
     if ([...global.importStore.values()].some((progress) => progress.status === "running")) {
       throw new WebContentError("Another Instagram import or sync is already running.");
