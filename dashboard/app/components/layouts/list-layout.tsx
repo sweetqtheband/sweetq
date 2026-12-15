@@ -112,6 +112,15 @@ function ListLayoutComponent({
 
   const onFiltering = (data: Record<string, any>) => methods.onFilterSave(data);
 
+  const onDeleteHandler = useCallback(async (deletedIds: string[]) => {
+    const result = await onDelete(deletedIds);
+    if (result) {
+      const idsToDelete = new Set(deletedIds);
+      setParsedItems((current) => current.filter((entry) => !idsToDelete.has(String(entry.id || entry._id))));
+    }
+    return result;
+  }, [onDelete]);
+
   const onItemClickHandler = useCallback(
     (clickedItem: any) => {
       setItem(clickedItem);
@@ -239,7 +248,7 @@ function ListLayoutComponent({
         id={id}
         items={parsedItems}
         onItemClick={onItemClickHandler}
-        onDelete={onDelete}
+        onDelete={onDeleteHandler}
         onCopy={onCopy}
         onFiltering={onFiltering}
         onSort={onSort}

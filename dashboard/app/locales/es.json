@@ -15,6 +15,7 @@
     "confirmDeleteSelected": "¿Estás seguro de que quieres eliminar los elementos seleccionados?",
     "copy": "Duplicar",
     "delete": "Eliminar",
+    "deleteError": "No se han podido eliminar todos los elementos. Revisa el listado antes de volver a intentarlo.",
     "edit": "Editar",
     "email": "Email",
     "filter": "Filtrar",

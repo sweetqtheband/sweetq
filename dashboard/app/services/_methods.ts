@@ -46,9 +46,24 @@ export const onCopy = async (instance: AxiosInstance, router: any, data: any) =>
 };
 
 export const onDelete = async (instance: AxiosInstance, router: any, ids: string | string[], batch?: boolean) => {
-  const response = (await DELETE(instance, ids, batch ? "/batch" : "", batch)) as any;
-  router.refresh();
-  return response.status === HTTP_STATUS_CODES.OK ? response.data : false;
+  if (Array.isArray(ids) && ids.length === 0) return false;
+
+  try {
+    if (Array.isArray(ids) && !batch) {
+      const results = await Promise.allSettled(ids.map((id) => DELETE(instance, id)));
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed?.status === "rejected") throw failed.reason;
+      return results.every((result) =>
+        result.status === "fulfilled" && !Array.isArray(result.value) &&
+        result.value.status === HTTP_STATUS_CODES.OK
+      );
+    }
+
+    const response = await DELETE(instance, ids, batch ? "/batch" : "", batch);
+    return !Array.isArray(response) && response.status === HTTP_STATUS_CODES.OK;
+  } finally {
+    router.refresh();
+  }
 };
 
 export const getMethods = (instance?: any, router?: any): Record<string, any> => ({

@@ -15,6 +15,7 @@
     "confirmDeleteSelected": "Are you sure you want to delete the selected items?",
     "copy": "Copy",
     "delete": "Delete",
+    "deleteError": "Not all items could be deleted. Check the list before trying again.",
     "edit": "Edit",
     "email": "Email",
     "filter": "Filter",

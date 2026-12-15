@@ -26,6 +26,7 @@ test("Links sorts rows and displays and saves the selected icon", async (t) => {
     const { default: LinkPageView } = await import("../app/(pages)/admin/link-page/view");
     const { ToastContext } = await import("../app/hooks/toast");
     const { default: axios } = await import("axios");
+    const { onDelete } = await import("../app/services/_methods");
     const { SearchParamsContext, PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime.js");
     const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime.js");
     const requests: unknown[] = [];
@@ -33,17 +34,28 @@ test("Links sorts rows and displays and saves the selected icon", async (t) => {
     const replacements: string[] = [];
     const router = { replace(url: string) { replacements.push(url); }, push() {}, prefetch() {}, back() {}, forward() {}, refresh() {} };
     const saved: Record<string, unknown>[] = [];
-    const deleted: string[][] = [];
+    const deleted: string[] = [];
+    let failDeletion = false;
+    let waitForDeletion: Promise<void> | undefined;
+    const deleteClient = axios.create({
+      adapter: async (config) => {
+        deleted.push(config.url!);
+        if (failDeletion && config.url === items[1]._id) throw new Error("Delete failed");
+        await waitForDeletion;
+        return { config, data: { data: {} }, status: 200, statusText: "OK", headers: {} };
+      },
+    });
     const methods = LinkPage.getMethods(router);
     t.mock.method(LinkPage, "getMethods", () => ({
       ...methods,
       onSave: async (data: Record<string, unknown>) => { saved.push(data); return true; },
-      onDelete: async (ids: string[]) => { deleted.push(ids); return true; },
+      onDelete: (ids: string[]) => onDelete(deleteClient, router, ids),
     }));
     const toast = { toasts: [], addToast: () => "", updateToast() {} };
     const translations = {
       ...LinkPage.getTranslations({ i18n: { languages: ["es"], language: "es" }, t: (key: string) => key }, LinkPage),
       save: "Save", close: "Close", add: "Add", delete: "Delete", cancel: "Cancel",
+      deleteError: "Check the list before trying again",
       sortUnavailable: "Reset sorting", resetSort: "Reset list",
       selected: "Selected", selecteds: "Selected", selectedsShort: "Selected",
     };
@@ -114,14 +126,41 @@ test("Links sorts rows and displays and saves the selected icon", async (t) => {
     assert.ok(save);
     await act(async () => save.click());
     assert.equal(saved[0]?.icon, "instagram");
-    await act(async () => dom.window.document.querySelector<HTMLInputElement>("tbody tr input[type=checkbox]")!.click());
-    const remove = [...dom.window.document.querySelectorAll("button")]
+    failDeletion = true;
+    for (const checkbox of dom.window.document.querySelectorAll<HTMLInputElement>("tbody tr input[type=checkbox]")) {
+      await act(async () => checkbox.click());
+    }
+    let remove = [...dom.window.document.querySelectorAll("button")]
       .find((button) => button.textContent?.trim() === "Delete")!;
     await act(async () => remove.click());
-    const dialog = dom.window.document.querySelector<HTMLElement>('[role="dialog"]')!;
-    assert.match(dialog.textContent!, /First/);
+    let dialog = dom.window.document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const consoleError = t.mock.method(console, "error", () => {});
     await act(async () => dialog.querySelector<HTMLButtonElement>(".cds--btn--danger")!.click());
-    assert.deepEqual(deleted.at(-1), [items[0]._id]);
+    assert.deepEqual(deleted, items.map((item) => item._id));
+    assert.match(dialog.textContent!, /Check the list before trying again/);
+    assert.equal(dialog.querySelector<HTMLButtonElement>(".cds--btn--danger")!.disabled, true);
+    assert.equal(dom.window.document.querySelectorAll("tbody tr").length, 2);
+    consoleError.mock.restore();
+    await act(async () => [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!.click());
+    for (const checkbox of dom.window.document.querySelectorAll<HTMLInputElement>("tbody tr input[type=checkbox]")) {
+      await act(async () => checkbox.click());
+    }
+    failDeletion = false;
+    await act(async () => dom.window.document.querySelector<HTMLInputElement>("tbody tr input[type=checkbox]")!.click());
+    remove = [...dom.window.document.querySelectorAll("button")]
+      .find((button) => button.textContent?.trim() === "Delete")!;
+    await act(async () => remove.click());
+    dialog = dom.window.document.querySelector<HTMLElement>('[role="dialog"]')!;
+    assert.match(dialog.textContent!, /First/);
+    let finishDeletion!: () => void;
+    waitForDeletion = new Promise((resolve) => { finishDeletion = resolve; });
+    await act(async () => dialog.querySelector<HTMLButtonElement>(".cds--btn--danger")!.click());
+    assert.equal(dialog.querySelector<HTMLButtonElement>(".cds--btn--danger")!.disabled, true);
+    await act(async () => dialog.querySelector<HTMLButtonElement>(".cds--btn--danger")!.click());
+    assert.equal(deleted.length, 3);
+    await act(async () => finishDeletion());
+    assert.equal(deleted.at(-1), items[0]._id);
+    assert.equal(dom.window.document.querySelectorAll("tbody tr").length, 1);
     await act(async () => root.render(render("sort=title&sortDir=1&query=test")));
     assert.equal(dom.window.document.querySelector(".sortable-row"), null);
     const reset = [...dom.window.document.querySelectorAll("button")].find((button) => button.textContent === "Reset list")!;

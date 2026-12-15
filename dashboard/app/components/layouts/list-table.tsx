@@ -4,7 +4,8 @@ import config from "@/app/config";
 import useTableRenderComplete from "@/app/hooks/table";
 import { breakpoint, getClasses, s3File, uuid } from "@/app/utils";
 import type { SizeType } from "@/types/size.d";
-import { Dropdown, Modal, PaginationNav, Stack } from "@carbon/react";
+import { Dropdown, InlineNotification, Modal, PaginationNav, Stack } from "@carbon/react";
+import axios from "axios";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
@@ -72,6 +73,9 @@ function ListTable(props: Readonly<ListTableProps>) {
   // State for drag and drop
   const [deleteOpen, setDeleteOpen] = useState<boolean>(false);
   const [deleteRows, setDeleteRows] = useState<any[]>([]);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const deletingRef = useRef(false);
   const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
   const [fitTable, setFitTable] = useState(false);
   const [itemsShown, setItemsShown] = useState(config.table.shown);
@@ -152,21 +156,44 @@ function ListTable(props: Readonly<ListTableProps>) {
       const deleteRows = selectedRows.filter(
         (row) => tableRows.find((item) => item._id === row.id)?.default !== true
       );
-      if (!deleteOpen) {
+      if (deleteRows.length) {
+        setDeleteError("");
         setDeleteOpen(true);
         setDeleteRows(deleteRows);
-      } else {
-        onDelete(deleteRows.map((row) => row.id));
-        setDeleteOpen(false);
       }
     },
-    [deleteOpen, tableRows, onDelete]
+    [tableRows]
   );
 
   const tableDeleteClear = useCallback(() => {
+    if (deletingRef.current) return;
     setDeleteOpen(false);
     setDeleteRows([]);
+    setDeleteError("");
   }, []);
+
+  const confirmDelete = useCallback(async () => {
+    if (deletingRef.current || !deleteRows.length) return;
+    deletingRef.current = true;
+    setIsDeleting(true);
+    setDeleteError("");
+    try {
+      const result = await onDelete(deleteRows.map((row) => row.id));
+      if (result) {
+        setDeleteOpen(false);
+        setDeleteRows([]);
+      } else {
+        setDeleteError(translations.deleteError || "Error");
+      }
+    } catch (error) {
+      console.error("Error deleting items:", error);
+      const detail = axios.isAxiosError(error) ? error.response?.data?.err || error.message : undefined;
+      setDeleteError(typeof detail === "string" ? detail : translations.deleteError || "Error");
+    } finally {
+      deletingRef.current = false;
+      setIsDeleting(false);
+    }
+  }, [deleteRows, onDelete, translations.deleteError]);
 
   const onLimitChangeHandler = useCallback(
     ({ selectedItem }: any) => {
@@ -345,8 +372,9 @@ function ListTable(props: Readonly<ListTableProps>) {
       <Modal
         open={deleteOpen}
         onRequestClose={() => tableDeleteClear()}
-        onRequestSubmit={() => tableDeleteHandler(deleteRows)}
+        onRequestSubmit={confirmDelete}
         danger
+        primaryButtonDisabled={isDeleting || Boolean(deleteError)}
         modalHeading={
           deleteRows.length === 1 ? translations.confirmDelete : translations.confirmDeleteSelected
         }
@@ -358,7 +386,11 @@ function ListTable(props: Readonly<ListTableProps>) {
           const label = value && typeof value === "object" ? value[translations.locale] : value;
           return typeof label === "string" || typeof label === "number" ? String(label) : row.id;
         }).join(", ")}
-      />
+      >
+        {deleteError && <InlineNotification kind="error" lowContrast hideCloseButton
+          title={translations.deleteError || "Error"}
+          subtitle={deleteError === (translations.deleteError || "Error") ? undefined : deleteError} />}
+      </Modal>
     </div>
   );
 }
