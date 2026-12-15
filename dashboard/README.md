@@ -292,13 +292,62 @@ es irreversible y borra sus estadísticas del acortador; en correos conserva el
 historial de seguimiento propio de Gmail. Por seguridad, los enlaces de correos
 no confirmados como enviados no se pueden renombrar ni eliminar.
 Las herramientas MCP equivalentes para crear, consultar y modificar son `short_link_create`,
-`short_link_list`, `short_link_get` y `short_link_update`; la eliminación se realiza
-desde el administrador. Los enlaces usan
+`short_link_list`, `short_link_get` y `short_link_update`. `short_link_delete`
+requiere confirmación explícita y rechaza enlaces utilizados en `/links`. Los enlaces usan
 `EMAIL_TRACKING_BASE_URL` (o `NEXT_PUBLIC_URL`) como origen HTTPS y la ruta
 pública `/s/[slug]`. Los enlaces seleccionados para seguimiento en nuevos
 correos se acortan automáticamente; los enlaces de correos anteriores
 continúan funcionando. Desactivar un enlace impide su redirección; revocar el
 seguimiento de un correo deja de registrar sus clics sin romper el enlace.
+
+### Contenido web desde el MCP
+
+El mismo MCP y las mismas credenciales permiten consultar, crear, editar,
+publicar y eliminar conciertos, noticias y botones de `/links`. Las herramientas
+son `web_list`, `web_get`, `web_create_gig`, `web_update_gig`,
+`web_create_news`, `web_update_news`, `web_create_link`, `web_update_link`,
+`web_set_publication`, `web_delete` y `web_reorder_links`. Las listas utilizan
+`limit` y `cursor`; la creación deja el contenido en borrador. Para conciertos,
+las fechas son días de calendario `YYYY-MM-DD`; se pueden buscar bandas con
+`web_list` o indicar nombres y crear las que falten. Los identificadores de
+país, provincia y ciudad se consultan con `instagram_search_filter_options`.
+Los botones pueden referirse al alias de un enlace corto existente.
+
+Solo las noticias admiten programación: `publishAt` es una fecha ISO 8601 con
+zona horaria y se proporciona a `web_set_publication` junto con `published: true`.
+ChatGPT debe pedir confirmación explícita antes de publicar, despublicar,
+eliminar, reordenar o modificar contenido público o programado; estas operaciones
+requieren `confirmed: true`. En las actualizaciones, `null` elimina campos
+opcionales, y los textos localizados actualizados por idioma conservan los
+demás idiomas.
+
+Para imágenes de noticias, ChatGPT puede pasar un archivo adjunto a
+`web_upload_news_image`; se admiten JPEG, PNG, WebP y GIF de hasta 5 MB.
+La imagen se convierte a WebP, se sube a S3 y se devuelve el nombre que debe
+usarse en `image` al crear o editar la noticia. La entrega real de adjuntos
+depende del cliente y debe comprobarse con ChatGPT tras el despliegue.
+
+### Importar seguidores desde ChatGPT
+
+Adjunta los archivos HTML de la exportación de Instagram usados en el panel:
+todos los archivos `followers` y el archivo `following`. El MCP acepta hasta
+20 archivos por grupo, de 10 MB por archivo y 50 MB en total. No se almacenan
+los archivos; sus contenidos se procesan temporalmente en memoria.
+
+`instagram_preview_import` muestra los cambios y devuelve un `preview_hash`.
+Comprueba que se han incluido **todas** las partes de la exportación: el formato
+no permite detectar con seguridad si falta el último archivo. Como en el panel,
+la importación marca los seguidores ausentes y elimina de la base los seguidos
+ausentes. Tras la confirmación explícita de estos efectos, ChatGPT invoca
+`instagram_start_import` con los mismos archivos, el hash y `confirmed: true`.
+Si las listas han cambiado desde la vista previa, debe repetirla.
+
+`instagram_import_status` consulta el progreso y el resultado. El proceso y su
+estado viven en la memoria del servidor, como la importación del panel: un
+reinicio puede interrumpirlo o hacer que el estado deje de estar disponible.
+Si falla o se pierde el estado, revisa los datos antes de volver a intentarlo,
+ya que puede haber cambios parciales. La entrega de archivos por ChatGPT debe
+verificarse con una conexión real tras el despliegue.
 
 Cada solicitud registrada guarda la fecha, la categoría aproximada de
 dispositivo y el hostname de procedencia, sin guardar IP ni URL completa de

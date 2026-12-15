@@ -31,8 +31,12 @@ import {
 import { EmailPreparationError } from "@/app/services/api/email/preparation";
 import {
   ShortLinkCreateInput, ShortLinkGetInput, ShortLinkListInput, ShortLinkUpdateInput,
-  ShortLinkError, createShortLink, getShortLinkStats, listShortLinks, shortLinkCollections, updateShortLink,
+  ShortLinkError, createShortLink, deleteShortLink, getShortLinkStats, listShortLinks, shortLinkCollections, updateShortLink,
 } from "@/app/services/api/short-links";
+import { WebContentError, executeWebContentTool, webContentTools } from "@/app/services/api/web-content";
+import { executeInstagramImportTool, instagramImportTools } from "@/app/services/api/instagram/import-mcp";
+import { uploadWebNewsImage, webImageTool } from "@/app/services/api/web-image";
+import { revalidatePath } from "next/cache";
 import { createMcpHandler } from "mcp-handler";
 import type { Page } from "puppeteer";
 import { z } from "zod";
@@ -80,6 +84,7 @@ const shortLinkTools = [
   { name: "short_link_list", description: "List standalone and email short links with cursor pagination.", schema: ShortLinkListInput, readOnly: true },
   { name: "short_link_get", description: "Get a short link and aggregated click, device and referrer statistics. Clicks may be automated.", schema: ShortLinkGetInput, readOnly: true },
   { name: "short_link_update", description: "Change a short link destination or activate/deactivate it after user authorization. Deactivated links stop redirecting.", schema: ShortLinkUpdateInput, readOnly: false },
+  { name: "short_link_delete", description: "Permanently delete a short link and its shortener statistics. Ask for explicit user confirmation before setting confirmed=true.", schema: ShortLinkGetInput.extend({ confirmed: z.literal(true) }), readOnly: false, destructive: true },
 ];
 
 interface AuthResult {
@@ -195,12 +200,51 @@ async function legacyPost(request: Request) {
       const { name, arguments: args } = params;
 
       try {
+        if (instagramImportTools.some((tool) => tool.name === name)) {
+          const result = await executeInstagramImportTool(await getDb(), name, args);
+          return new Response(
+            sendSSE({ jsonrpc, result: { content: [{ type: "text", text: JSON.stringify(result) }] }, id }),
+            { status: 200, headers: { "Content-Type": "text/event-stream" } }
+          );
+        }
+        if (name === webImageTool.name) {
+          const result = await uploadWebNewsImage(args);
+          return new Response(
+            sendSSE({ jsonrpc, result: { content: [{ type: "text", text: JSON.stringify(result) }] }, id }),
+            { status: 200, headers: { "Content-Type": "text/event-stream" } }
+          );
+        }
+        if (webContentTools.some((tool) => tool.name === name)) {
+          const result = await executeWebContentTool(await getDb(), name, args);
+          if (!["web_list", "web_get"].includes(name)) {
+            revalidatePath("/");
+            revalidatePath("/links");
+            revalidatePath("/admin/gigs");
+            revalidatePath("/admin/news");
+            revalidatePath("/admin/link-page");
+            revalidatePath("/admin/bands");
+          }
+          return new Response(
+            sendSSE({ jsonrpc, result: { content: [{ type: "text", text: JSON.stringify(result) }] }, id }),
+            { status: 200, headers: { "Content-Type": "text/event-stream" } }
+          );
+        }
         if (shortLinkTools.some((tool) => tool.name === name)) {
-          const collections = shortLinkCollections(await getDb());
+          const db = await getDb();
+          const collections = shortLinkCollections(db);
           let result: unknown;
           if (name === "short_link_create") result = await createShortLink(collections, args);
           else if (name === "short_link_list") result = await listShortLinks(collections, args);
           else if (name === "short_link_get") result = await getShortLinkStats(collections, ShortLinkGetInput.parse(args).slug);
+          else if (name === "short_link_delete") {
+            const input = ShortLinkGetInput.extend({ confirmed: z.literal(true) }).parse(args);
+            const alias = await collections.aliases.findOne({ slug: input.slug });
+            if (await db.collection("link_page").findOne({ shortLinkCode: alias?.target ?? input.slug }, { projection: { _id: 1 } })) {
+              throw new WebContentError("Remove this short link from the /links page before deleting it.");
+            }
+            await deleteShortLink(collections, input.slug);
+            result = { deleted: true };
+          }
           else result = await updateShortLink(collections, args);
           return new Response(
             sendSSE({ jsonrpc, result: { content: [{ type: "text", text: JSON.stringify(result) }] }, id }),
@@ -660,11 +704,11 @@ async function legacyPost(request: Request) {
                 {
                   type: "text",
                   text: error instanceof GmailConfigurationError || error instanceof GmailAuthorizationPendingError ||
-                    error instanceof GmailSyncError || error instanceof EmailWorkflowError || error instanceof EmailPreparationError || error instanceof ShortLinkError
+                    error instanceof GmailSyncError || error instanceof EmailWorkflowError || error instanceof EmailPreparationError || error instanceof ShortLinkError || error instanceof WebContentError
                     ? `Error: ${error.message}`
-                    : (name.startsWith("email_") || name.startsWith("short_link_")) && error instanceof z.ZodError
+                    : (name.startsWith("email_") || name.startsWith("short_link_") || name.startsWith("web_")) && error instanceof z.ZodError
                     ? `Error: Invalid input: ${error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}`
-                    : name.startsWith("email_") || name.startsWith("short_link_")
+                    : name.startsWith("email_") || name.startsWith("short_link_") || name.startsWith("web_")
                     ? "Error: Request failed. Check the input and verify the record exists."
                     : error instanceof UpdateUsersInputError
                     ? `Error: ${error.message}`
@@ -700,6 +744,15 @@ async function legacyPost(request: Request) {
               ...shortLinkTools.map((tool) => ({
                 name: tool.name, description: tool.description, inputSchema: z.toJSONSchema(tool.schema),
               })),
+              ...webContentTools.map((tool) => ({
+                name: tool.name, description: tool.description, inputSchema: z.toJSONSchema(tool.schema),
+              })),
+              ...instagramImportTools.map((tool) => ({
+                name: tool.name, description: tool.description, inputSchema: z.toJSONSchema(tool.schema),
+                ...("fileParams" in tool ? { _meta: { "openai/fileParams": tool.fileParams } } : {}),
+              })),
+              { name: webImageTool.name, description: webImageTool.description,
+                inputSchema: z.toJSONSchema(webImageTool.schema), _meta: { "openai/fileParams": webImageTool.fileParams } },
               ...[
                 { name: "instagram_list_stories", description: "List active Instagram stories", inputSchema: z.toJSONSchema(ListStoriesInput) },
                 { name: "instagram_list_story_history", description: "List saved stories and latest metrics", inputSchema: z.toJSONSchema(ListStoryHistoryInput) },
@@ -936,6 +989,9 @@ export async function POST(request: Request) {
   const tools = [
     ...emailTools,
     ...shortLinkTools,
+    ...webContentTools,
+    ...instagramImportTools,
+    webImageTool,
     { name: "instagram_get_users_to_catalog", description: "List catalog candidates or retrieve a selected candidate's private incoming messages for AI analysis", schema: CatalogUsersInput, readOnly: true },
     { name: "instagram_get_followers", description: "List filtered followers with pagination; find IDs using instagram_search_filter_options", schema: ListUsersInput, readOnly: true },
     { name: "instagram_get_followings", description: "List filtered followings with pagination; find IDs using instagram_search_filter_options", schema: ListUsersInput, readOnly: true },
@@ -960,7 +1016,8 @@ export async function POST(request: Request) {
       server.registerTool(tool.name, {
         description: tool.description,
         inputSchema: tool.schema,
-        annotations: { readOnlyHint: tool.readOnly },
+        annotations: { readOnlyHint: tool.readOnly, ...("destructive" in tool ? { destructiveHint: tool.destructive } : {}) },
+        ...("fileParams" in tool ? { _meta: { "openai/fileParams": tool.fileParams } } : {}),
       }, async (args: unknown) => {
         const response = await legacyPost(new Request(request.url, {
           method: "POST",
@@ -1031,6 +1088,9 @@ export async function GET(request: Request) {
       tools: [
         ...emailTools.map(({ name, description }) => ({ name, description })),
         ...shortLinkTools.map(({ name, description }) => ({ name, description })),
+        ...webContentTools.map(({ name, description }) => ({ name, description })),
+        ...instagramImportTools.map(({ name, description }) => ({ name, description })),
+        { name: webImageTool.name, description: webImageTool.description },
         { name: "instagram_list_stories", description: "List active Instagram stories" },
         { name: "instagram_list_story_history", description: "List saved stories and latest metrics" },
         { name: "instagram_get_story_history", description: "Get a saved story with all metric snapshots" },

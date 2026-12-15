@@ -194,6 +194,7 @@ const createNewUsers = async ({
             users.push(user);
         } catch (err: any) {
             console.error(`Error creating new user ${username}:`, err);
+            throw err;
         }
     }
 };
@@ -425,10 +426,9 @@ export const processInstagramImport = async (importId: string, data: any) => {
 
     data.importId = importId;
 
-    const pipeObject = await getPipeObject({ data, logProcess });
-
     try {
-        pipe(
+        const pipeObject = await getPipeObject({ data, logProcess });
+        await pipe(
             importStart,
             updateFollowStatus,
             updateSameFollowers,
