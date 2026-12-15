@@ -7,4 +7,5 @@ import { Collection, Document } from "mongodb";
  */
 export const routesSvc = (collection: Collection<Document>) => ({
   ...BaseSvc(collection, Model),
+  modelize: (value: Record<string, unknown>) => value,
 });

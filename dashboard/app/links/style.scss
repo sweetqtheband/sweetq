@@ -1,0 +1,42 @@
+@use "../(pages)/home/fonts.scss";
+@use "../(pages)/home/icons.scss";
+
+.link-page {
+  min-height: 100vh;
+  background: #16181a;
+  color: #fff;
+  text-align: center;
+  font-family: "titillium-web-regular", sans-serif;
+
+  *, *::before, *::after { box-sizing: border-box; }
+  &__wrapper { max-width: 700px; min-height: 100vh; margin: auto; display: flex; flex-direction: column; }
+  &__header { padding: 32px; }
+  &__image { width: 122px; height: 122px; margin: 0 auto; border-radius: 50%; outline: 5px solid rgba(255,255,255,.26); background-size: cover; background-position: center; }
+  h1 { margin: 0; padding: 32px 0 16px; font: 30px "titillium-web-bold", sans-serif; }
+  h2 { margin: 0; color: rgba(255,255,255,.7); font: 16px "titillium-web-regular", sans-serif; }
+  &__groups { padding: 16px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
+  &__group { flex: 1; }
+  &__button {
+    display: flex; align-items: center; min-height: 61px; width: 100%; padding: 8px;
+    border: 1px solid; border-radius: 4px; color: #fff; text-decoration: none;
+    font: 16px "titillium-web-bold", sans-serif;
+    & + & { margin-top: 16px; }
+    &--secondary { color: rgba(255,255,255,.7); }
+  }
+  &__icon { position: relative; display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; font-size: 38px; }
+  &__text { flex: 1; padding-right: 38px; }
+  &__icon--apple-music::before,
+  &__icon--youtube-music::before,
+  &__icon--youtube::before {
+    content: ""; position: absolute; width: 25px; height: 25px; border-radius: 50%; background: #fff;
+  }
+  &__icon--youtube::before { width: 15px; height: 15px; }
+  &__icon > span { position: relative; }
+  &__icon--spotify { color: #1ed760; }
+  &__icon--youtube, &__icon--youtube-music { color: #f00; }
+  &__icon--apple-music { color: #fa233b; }
+  .icon-fib::before { background-image: url("/imgs/icons/fib.webp"); }
+  .icon-vackstage::before { background-image: url("/imgs/icons/vackstage.webp"); }
+  .icon-whatsapp::before { background-image: url("/imgs/icons/whatsapp.webp"); }
+  .icon-fib, .icon-vackstage, .icon-whatsapp { width: 38px; height: 38px; }
+}

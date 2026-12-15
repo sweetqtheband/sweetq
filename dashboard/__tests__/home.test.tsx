@@ -3,7 +3,7 @@ import { register } from "node:module";
 import { test } from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { selectActiveConfig, normalizeGigDate } from "../app/(pages)/home/helpers";
+import { normalizeGigDate } from "../app/(pages)/home/helpers";
 import { legacyVideos, parseVideos } from "../app/(pages)/home/video-config";
 import { googleMapEmbed, youtubeEmbed, youtubeThumbnail } from "../app/(pages)/home/links";
 import { Model as NewsModel, validateNews, normalizeNewsType } from "../app/models/news";
@@ -19,16 +19,6 @@ import { ObjectId } from "mongodb";
 import { JSDOM } from "jsdom";
 
 register("./fixtures/style-loader.mjs", import.meta.url);
-
-test("active config prefers the latest scheduled config and falls back to default", () => {
-  const now = new Date("2026-01-10T12:00:00Z");
-  const fallback = { name: "default", default: true };
-  const previous = { name: "previous", from: new Date("2026-01-01T00:00:00Z") };
-  const active = { name: "active", from: "2026-01-09T00:00:00Z" };
-  const future = { name: "future", from: "2026-02-01T00:00:00Z" };
-  assert.equal(selectActiveConfig([fallback, previous, future, active], now)?.name, "active");
-  assert.equal(selectActiveConfig([future, fallback], now)?.name, "default");
-});
 
 test("video configuration validates JSON and only allows YouTube embeds", () => {
   const items = parseVideos('[{"title":"Test","url":"https://youtu.be/_4V9ZS51sok","cover":"https://example.com/image.jpg"}]');

@@ -38,8 +38,15 @@ archivo, el enlace sigue apuntando a la nueva versión. Eliminar el documento
 elimina su enlace y estadísticas. El destino se gestiona desde Documentos,
 no desde el editor del acortador; allí se pueden consultar las estadísticas.
 Los documentos anteriores que aún no tengan enlace lo obtienen al guardarlos.
-Las redes pueden mostrarse en cabecera, pie o ambos. Las configuraciones programadas
-se activan según `from`; si no hay ninguna vigente se usa la predeterminada.
+Las redes pueden mostrarse en cabecera, pie o ambos. La configuración predeterminada
+es la base de todas las rutas. En Rutas se puede asociar una configuración específica;
+sus campos vacíos heredan los valores de la predeterminada, también por idioma. Una
+configuración específica con fecha `from` futura se activa al llegar esa fecha. Sin
+asociación activa se usa únicamente la predeterminada. Se aplica primero la ruta exacta
+y, después, el comodín de prefijo más específico: `/noticias/*` cubre `/noticias` y
+sus descendientes, y `/*` cubre todas las rutas públicas. Los cambios se reflejan en la
+siguiente petición. Las nuevas páginas que necesiten contenido de configuración deben
+pasar su ruta a `getPublicConfig`; los metadatos se resuelven para la ruta actual.
 En `/admin/social-networks`, el campo «Logo» permite subir una imagen a S3 para
 las redes de cabecera y pie de página. La home muestra el logo y conserva el nombre como
 texto accesible; si aún no hay imagen, muestra el nombre. Al sustituir o retirar
@@ -78,6 +85,27 @@ catálogo las ciudades necesarias. La coincidencia se basa en fecha, título y s
 si se cambian después, hay que revisar la simulación antes de repetirla. El campo
 opcional «Ciudad mostrada en la web» permite conservar nombres con provincia.
 Este script también está limitado a desarrollo.
+
+La página pública `/links` se administra en «Links»: permite reordenar los botones
+arrastrando las filas, publicar, traducir, elegir cualquiera de los iconos originales y seleccionar una URL
+directa o un enlace corto existente. El enlace corto seleccionado tiene prioridad;
+si se desactiva o elimina, el botón deja de mostrarse hasta corregirlo. El título,
+subtítulo e imagen se editan en Configuración y pueden variar por ruta.
+
+El arrastre está disponible en el orden predeterminado, sin búsqueda; «Restablecer
+listado» elimina la búsqueda y la ordenación por columnas para volver a habilitarlo.
+
+La importación de los enlaces originales y el alta de `/links` en Rutas solo para
+desarrollo es:
+
+```bash
+NODE_ENV=development node --env-file=.env.local scripts/migrate-links-dev.mjs
+NODE_ENV=development node --env-file=.env.local scripts/migrate-links-dev.mjs --apply
+```
+
+La primera ejecución simula los cambios; la segunda los aplica sin subir archivos a
+S3 ni reemplazar contenidos existentes. La importación no vuelve a crear entradas
+que se eliminen posteriormente.
 
 Si un vídeo de YouTube no tiene portada personalizada, se obtiene automáticamente
 su miniatura de YouTube. Los recursos nuevos que se suban

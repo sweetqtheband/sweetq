@@ -1,9 +1,9 @@
 import { cache } from "react";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Document } from "mongodb";
 import { getCollection, getDb } from "@/app/services/api/_db";
 import { s3File } from "@/app/utils";
 import { legacyVideos, type HomeVideo } from "./video-config";
-import { normalizeGigDate, selectActiveConfig } from "./helpers";
+import { normalizeGigDate } from "./helpers";
 import { publicContentQuery } from "@/app/services/content-publication";
 import { localizeContent } from "@/app/services/content-localization";
 import { normalizeNewsType } from "@/app/models/news";
@@ -11,6 +11,7 @@ import { youtubeThumbnail } from "./links";
 import { DOCUMENT_PATH, documentFileUrl, validateDocumentName } from "@/app/models/documents";
 import { getDocumentShortLink } from "@/app/services/api/document-short-links";
 import { getS3FileSize } from "@/app/services/api/upload";
+import { inheritConfig, matchRoute } from "@/app/services/route-config";
 
 export type { HomeVideo };
 export type HomeBand = { id: string; name: string; link?: string };
@@ -54,16 +55,38 @@ export type HomeConfig = {
   description?: Record<string, string>;
   keywords?: Record<string, string>;
   robots?: string;
+  linksTitle?: Record<string, string>;
+  linksSubtitle?: Record<string, string>;
+  linksImage?: string;
 };
 
 const file = (value: unknown, path: string) =>
   typeof value === "string" && value ? s3File(`${path}/${value}`) : undefined;
 
-export const getPublicConfig = cache(async (): Promise<HomeConfig> => {
+export const getPublicConfig = cache(async (pathname = "/"): Promise<HomeConfig> => {
   if (process.env.NEXT_PHASE === "phase-production-build") return {};
   const collection = await getCollection("config");
-  const active = selectActiveConfig(await collection.find({}).toArray(), new Date());
-  if (!active) throw new Error("No hay una configuración web activa ni una configuración por defecto");
+  const configs = await collection.find({}).toArray();
+  const routes = await getCollection("routes");
+  const routeItems = await routes.find({}).toArray();
+  const base = configs.find((item) => item.default === true);
+  if (!base) throw new Error("No hay una configuración web activa ni una configuración por defecto");
+  const route = matchRoute(pathname, routeItems);
+  let active: Document = base;
+  let legacyVideoConfigId = String(base._id);
+  if (route?.configId) {
+    const specific = configs.find((item) => String(item._id) === String(route.configId));
+    if (specific) {
+      const from = specific.from ? new Date(specific.from) : null;
+      if (from && Number.isNaN(from.getTime())) {
+        console.error("La fecha de la configuración de la ruta no es válida:", String(specific._id));
+      } else if (!from || from <= new Date()) {
+        active = inheritConfig(base, specific);
+        if (specific.homeVideos) legacyVideoConfigId = String(specific._id);
+      }
+    }
+    else console.error("La configuración de la ruta no existe:", String(route._id));
+  }
   let pressKitUrl = active.pressKitDocument === undefined ? active.pressKitUrl : undefined;
   let pressKitSize: number | undefined;
   if (active.pressKitDocument) {
@@ -88,7 +111,7 @@ export const getPublicConfig = cache(async (): Promise<HomeConfig> => {
     }
   }
   return {
-    id: String(active._id),
+    id: legacyVideoConfigId,
     homeVideos: active.homeVideos,
     logo: file(active.logo, "/imgs/logos"),
     headerImage: file(active.headerImage, "/imgs/header"),
@@ -104,13 +127,16 @@ export const getPublicConfig = cache(async (): Promise<HomeConfig> => {
     description: active.description,
     keywords: active.keywords,
     robots: active.robots,
+    linksTitle: active.linksTitle,
+    linksSubtitle: active.linksSubtitle,
+    linksImage: file(active.linksImage, "/imgs/links"),
   };
 });
 
-export async function getHomeContent(locale = "es") {
+export async function getHomeContent(locale = "es", pathname = "/") {
   const [gigsCollection, bandsCollection, citiesCollection, newsCollection, socialCollection, videosCollection] =
     await Promise.all(["gigs", "bands", "cities", "news", "social_networks", "videos"].map(getCollection));
-  const config = await getPublicConfig();
+  const config = await getPublicConfig(pathname);
   const now = new Date();
   const [gigs, news, socials, videos] = await Promise.all([
     gigsCollection.find({ published: { $ne: false }, status: { $ne: "unpublished" } }).toArray(),

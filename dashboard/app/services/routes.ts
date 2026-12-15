@@ -1,17 +1,20 @@
 import axios from "./_db";
 import { BaseList } from "./_list";
 import { FIELD_TYPES } from "../constants";
+import { localizedText } from "./content-localization";
 
 export const Types = {
   _id: FIELD_TYPES.HIDDEN,
   name: FIELD_TYPES.TEXT,
   path: FIELD_TYPES.TEXT,
+  configId: FIELD_TYPES.SELECT,
 };
 
 export const Options = {
   name: {
     language: true,
   },
+  configId: { options: [] as Array<{ id: string; value: string }> },
 };
 
 // Fields
@@ -19,6 +22,7 @@ const fields = {
   titles: {
     name: "fields.name",
     path: "fields.path",
+    configId: "routeConfig.configuration",
   },
   types: Types,
   options: Options,
@@ -48,4 +52,7 @@ export const Routes = {
   ),
   fields,
   getOptions,
+  parseAll: (data: Record<string, any>[] = []): Record<string, any>[] => data.map((item) => ({
+    ...item, name: localizedText(item.name ?? "", "nombre"),
+  })),
 };

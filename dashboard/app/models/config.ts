@@ -20,6 +20,9 @@ type Model = {
   pressKitUrl?: string;
   pressKitDocument?: string | null;
   contactEmail?: string;
+  linksTitle?: object;
+  linksSubtitle?: object;
+  linksImage?: string;
 };
 export const Model = (data: any): Model => {
   const obj = {} as Model;
@@ -94,6 +97,9 @@ export const Model = (data: any): Model => {
     obj.pressKitDocument = String(data.pressKitDocument);
   }
   if (data.contactEmail) obj.contactEmail = String(data.contactEmail);
+  if (data.linksTitle) obj.linksTitle = data.linksTitle;
+  if (data.linksSubtitle) obj.linksSubtitle = data.linksSubtitle;
+  if (data.linksImage) obj.linksImage = String(data.linksImage);
 
   return obj;
 };

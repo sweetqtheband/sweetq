@@ -23,6 +23,10 @@ export const routes: Route[] = [
     path: "/admin/short-links",
   },
   {
+    text: "link-page",
+    path: "/admin/link-page",
+  },
+  {
     text: "tracks",
     path: "/admin/tracks",
   },

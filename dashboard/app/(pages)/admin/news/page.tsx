@@ -17,7 +17,7 @@ export default async function NewsPage({
 
   const headers = [
     { key: "thumbnail", header: i18n.t("fields.cover") },
-    { key: "title", header: i18n.t("fields.title") },
+    { key: "title", header: i18n.t("fields.title"), default: true },
     { key: "type", header: i18n.t("fields.type") },
     { key: "publishAt", header: i18n.t("fields.publishAt") },
     { key: "publicationStatus", header: i18n.t("fields.published") },

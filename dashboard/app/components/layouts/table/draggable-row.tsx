@@ -29,7 +29,7 @@ export function DraggableRow({ id, children, ...props }: DraggableRowProps) {
       {...attributes}
       {...listeners}
       {...props}
-      className={isDragging ? "dragging" : props.className}
+      className={[props.className, isDragging && "dragging"].filter(Boolean).join(" ")}
     >
       {children}
     </TableRow>

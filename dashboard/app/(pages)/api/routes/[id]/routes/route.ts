@@ -3,6 +3,8 @@ import { NextRequest } from "next/server";
 import { corsOptions, deleteItem, putItem } from "@/app/services/api/_db";
 import { ERRORS, HTTP_STATUS_CODES } from "@/app/constants";
 import { revalidatePath } from "next/cache";
+import { Model } from "@/app/models/routes";
+import { validateRouteRequest } from "@/app/services/api/route-validation";
 
 const collection = "routes";
 
@@ -22,7 +24,9 @@ export async function PUT(req: NextRequest, { params }: Params) {
   const { id } = await params;
 
   try {
-    const item = await putItem({ id, req, collection, types, options });
+    await validateRouteRequest(req, id);
+    const item = await putItem({ id, req, collection, types, options, validate: Model });
+    revalidatePath("/admin/routes");
 
     return Response.json({ data: item }, { ...corsParams, status: HTTP_STATUS_CODES.OK });
   } catch (err: any) {

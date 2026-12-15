@@ -3,11 +3,13 @@ export const dynamic = "force-dynamic";
 import RootView from "./view";
 import { Config } from "./services/config";
 import { getPublicConfig } from "./(pages)/home/data";
+import { headers } from "next/headers";
 import "./reset.scss";
 import "./globals.scss";
 
 export async function generateMetadata() {
-  const config = await getPublicConfig();
+  const pathname = (await headers()).get("x-sweetq-pathname") || "/";
+  const config = await getPublicConfig(pathname);
   return {
     ...Config.faviconMetadata,
     title: "Sweet Q",

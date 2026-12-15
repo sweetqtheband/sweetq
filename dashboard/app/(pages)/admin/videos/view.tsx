@@ -2,9 +2,10 @@
 
 import ListLayout, { type ListLayoutProps } from "@/app/components/layouts/list-layout";
 import { Videos } from "@/app/services/videos";
+import { publicationDateRenders } from "@/app/services/publication-display";
 import { useToast } from "@/app/hooks/toast";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import axios from "axios";
 
 export default function VideosView(params: Readonly<ListLayoutProps>) {
@@ -13,6 +14,7 @@ export default function VideosView(params: Readonly<ListLayoutProps>) {
   const methods = Videos.getMethods(router);
   const [isLoading, setIsLoading] = useState(false);
   const [isWaiting, setIsWaiting] = useState(false);
+  const renders = useMemo(() => publicationDateRenders(params.translations ?? {}), [params.translations]);
   const onSave = useCallback(async (data: Record<string, unknown>, files: Record<string, unknown[]>) => {
     try {
       return await methods.onSave(data, files);
@@ -22,7 +24,7 @@ export default function VideosView(params: Readonly<ListLayoutProps>) {
       throw error;
     }
   }, [methods, addToast, params.translations?.saveError]);
-  return <ListLayout {...params} methods={methods} onSave={onSave} onDelete={methods.onDelete}
+  return <ListLayout {...params} methods={methods} renders={renders} onSave={onSave} onDelete={methods.onDelete}
     onCopy={methods.onCopy} publishNowLabel={params.translations?.publishNow} isLoading={isLoading}
     isWaiting={isWaiting} setIsLoading={setIsLoading} setIsWaiting={setIsWaiting} />;
 }

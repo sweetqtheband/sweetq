@@ -29,6 +29,9 @@ export const Types: Record<string, string> = {
   pressKitUrl: FIELD_TYPES.HIDDEN,
   pressKitDocument: FIELD_TYPES.SELECT,
   contactEmail: FIELD_TYPES.TEXT,
+  linksTitle: FIELD_TYPES.TEXT,
+  linksSubtitle: FIELD_TYPES.TEXT,
+  linksImage: FIELD_TYPES.IMAGE_UPLOADER,
 };
 
 export const Options: Record<string, any> = {
@@ -37,6 +40,9 @@ export const Options: Record<string, any> = {
   headerImageMobile: { path: "/imgs/header" },
   headerVideo: { path: "/video/header" },
   headerVideoMobile: { path: "/video/header" },
+  linksImage: { path: "/imgs/links" },
+  linksTitle: { language: true },
+  linksSubtitle: { language: true },
   pressKitDocument: { options: [] },
   description: {
     maxLength: 160,
@@ -78,6 +84,7 @@ export const Groups: Record<string, string[]> = {
     "spotifyId",
   ],
   home: ["pressKitDocument", "contactEmail"],
+  links: ["linksTitle", "linksSubtitle", "linksImage"],
 };
 
 // Fields
@@ -98,10 +105,14 @@ const fields = {
     pressKitUrl: "fields.pressKitUrl",
     pressKitDocument: "fields.pressKitDocument",
     contactEmail: "fields.contactEmail",
+    linksTitle: "linkPage.pageTitle",
+    linksSubtitle: "linkPage.pageSubtitle",
+    linksImage: "linkPage.pageImage",
     groups: {
       metadata: "groups.metadata",
       header: "groups.header",
       home: "groups.home",
+      links: "linkPage.pageSettings",
     },
     panel: {
       title: "panels.config",
@@ -180,7 +191,7 @@ const getRenders = (): Record<string, Function> => ({
 
 const getActive = async () => {
   const query = {
-    query: [{ from: { $lte: new Date().toISOString() } }, { default: true }],
+    query: [{ default: true }],
     limit: 1,
     sort: "from",
   };

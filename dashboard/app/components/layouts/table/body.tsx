@@ -90,6 +90,7 @@ function ListTableBody({
             <DraggableRow
               key={`${id}-row-${rowIndex}`}
               id={row.id}
+              className="sortable-row"
               onClick={(event: any) => tableRowClickHandler(row.id, event.target as HTMLElement)}
               data-testid={`table-row-${rowIndex}`}
             >

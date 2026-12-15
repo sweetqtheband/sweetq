@@ -23,7 +23,7 @@ export interface ListLayoutProps {
   onSave?: (data: any, files: any, ids: string[] | null) => Promise<any>;
   onCopy?: (ids: string[]) => Promise<boolean>;
   onDelete?: (ids: string[]) => Promise<boolean>;
-  onSort?: (items: any[]) => void;
+  onSort?: (items: any[], previousItems: any[]) => void | Promise<void>;
   open?: string | null;
   setOpen?: (open: string | null) => void;
   actionIcon?: string | null;
@@ -32,6 +32,7 @@ export interface ListLayoutProps {
   onAction?: (e: any) => void;
   noAdd?: boolean;
   noDelete?: boolean;
+  noCopy?: boolean;
   noBatchActions?: boolean;
   translations?: Record<string, string>;
   actions?: Record<string, any>;
@@ -74,6 +75,7 @@ function ListLayoutComponent({
   onAction = NOOP,
   noAdd = false,
   noDelete = false,
+  noCopy = false,
   noBatchActions = false,
   translations = EMPTY_OBJECT,
   actions = EMPTY_OBJECT,
@@ -250,6 +252,7 @@ function ListLayoutComponent({
         translations={memoTranslations}
         noAdd={noAdd}
         noDelete={noDelete}
+        noCopy={noCopy}
         noBatchActions={noBatchActions}
         fields={memoFields}
         isLoading={isLoading}

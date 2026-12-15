@@ -120,7 +120,8 @@ const getFields = async ({ searchParams, i18n }: Readonly<{ searchParams: any; i
       },
     };
   } catch (error) {
-    return {};
+    console.error("Error al cargar las opciones de conciertos:", error);
+    throw error;
   }
 };
 

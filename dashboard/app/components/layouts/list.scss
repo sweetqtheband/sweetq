@@ -4,6 +4,12 @@
   --cds-overlay: rgba(0, 0, 0, 0.1);
 }
 .table-wrapper {
+  .sortable-row {
+    cursor: grab;
+    &.dragging {
+      cursor: grabbing;
+    }
+  }
   .cds--data-table {
     &-container {
       padding-block-start: 0;

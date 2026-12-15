@@ -31,7 +31,7 @@ interface ListTableProps {
   onDelete?: (ids: string[]) => Promise<boolean>;
   onCopy?: (ids: string[]) => Promise<boolean>;
   onFiltering?: (filters: Record<string, any>) => Promise<string>;
-  onSort?: (items: Record<string, any>[]) => void;
+  onSort?: (items: Record<string, any>[], previousItems: Record<string, any>[]) => void | Promise<void>;
   noAdd?: boolean;
   noDelete?: boolean;
   noCopy?: boolean;
@@ -77,6 +77,7 @@ function ListTable(props: Readonly<ListTableProps>) {
   const [itemsShown, setItemsShown] = useState(config.table.shown);
   const [currentPage, setCurrentPage] = useState<number>(Number(searchParams.get("page")) || 0);
   const [sortedItems, setSortedItems] = useState<any[]>(items);
+  const [isSorting, setIsSorting] = useState(false);
   const [previousItems, setPreviousItems] = useState(items);
   if (previousItems !== items) {
     setPreviousItems(items);
@@ -109,7 +110,10 @@ function ListTable(props: Readonly<ListTableProps>) {
 
   const [selectedLimit, setSelectedLimit] = useState(limitItems.find((item) => item.id === limit));
 
-  const defaultCell = useMemo(() => headers.find((header) => header.default), [headers]);
+  const defaultCell = useMemo(() =>
+    headers.find((header) => header.default) ??
+    headers.find((header) => header.key === "title" || header.key === "name") ??
+    headers[0], [headers]);
 
   useEffect(() => {
     if (timestamp) {
@@ -239,25 +243,26 @@ function ListTable(props: Readonly<ListTableProps>) {
   }, []);
 
   const handleDragEnd = useCallback(
-    (event: any) => {
+    async (event: any) => {
       const { active, over } = event;
 
-      if (!over || active.id === over.id) return;
-
-      setSortedItems((prevItems) => {
-        const oldIndex = prevItems.findIndex(
-          (item) => item.id === active.id || item._id === active.id
-        );
-        const newIndex = prevItems.findIndex((item) => item.id === over.id || item._id === over.id);
-
-        if (oldIndex === -1 || newIndex === -1) return prevItems;
-
-        const newItems = arrayMove(prevItems, oldIndex, newIndex);
-        onSort(newItems);
-        return newItems;
-      });
+      if (isSorting || !over || active.id === over.id) return;
+      const oldIndex = sortedItems.findIndex((item) => item.id === active.id || item._id === active.id);
+      const newIndex = sortedItems.findIndex((item) => item.id === over.id || item._id === over.id);
+      if (oldIndex === -1 || newIndex === -1) return;
+      const newItems = arrayMove(sortedItems, oldIndex, newIndex);
+      setSortedItems(newItems);
+      setIsSorting(true);
+      try {
+        await onSort(newItems, sortedItems);
+      } catch (error) {
+        console.error("No se ha podido guardar el orden del listado:", error);
+        setSortedItems(sortedItems);
+      } finally {
+        setIsSorting(false);
+      }
     },
-    [onSort]
+    [isSorting, onSort, sortedItems]
   );
 
   const renderListTableContent = useCallback(() => {
@@ -275,7 +280,6 @@ function ListTable(props: Readonly<ListTableProps>) {
         onItemClick={props.onItemClick}
         onCopy={props.onCopy}
         onFiltering={props.onFiltering}
-        onSort={props.onSort}
         noAdd={props.noAdd}
         noDelete={props.noDelete}
         noCopy={props.noCopy}
@@ -349,13 +353,11 @@ function ListTable(props: Readonly<ListTableProps>) {
         closeButtonLabel={translations.close}
         primaryButtonText={translations.delete}
         secondaryButtonText={translations.cancel}
-        modalLabel={deleteRows
-          .map(
-            (row) =>
-              row.cells.find((cell: Record<string, any>) => cell.info.header === defaultCell.key)
-                .value
-          )
-          .join(", ")}
+        modalLabel={deleteRows.map((row) => {
+          const value = row.cells.find((cell: Record<string, any>) => cell.info.header === defaultCell?.key)?.value;
+          const label = value && typeof value === "object" ? value[translations.locale] : value;
+          return typeof label === "string" || typeof label === "number" ? String(label) : row.id;
+        }).join(", ")}
       />
     </div>
   );

@@ -23,6 +23,7 @@ import { documentsSvc } from "./documents";
 import { camelCase } from "@/app/utils";
 import { filtersSvc } from "./filters";
 import { videosSvc } from "./videos";
+import { linkPageSvc } from "./linkPage";
 type FactoryType = {
   [key: string]: (collection: Collection<Document>) => any;
 };
@@ -40,6 +41,7 @@ let factory: FactoryType = {
   instagram: instagramSvc,
   instagramPosts: instagramPostsSvc,
   layouts: layoutsSvc,
+  linkPage: linkPageSvc,
   messages: messagesSvc,
   news: newsSvc,
   routes: routesSvc,

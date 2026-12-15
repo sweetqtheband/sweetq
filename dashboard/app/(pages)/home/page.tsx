@@ -2,12 +2,16 @@ import i18n from "@/app/services/translate";
 import { HeaderComponent, GigsComponent, VideosComponent, NewsComponent, PressKitComponent, FooterComponent } from "./components";
 import { getHomeContent, getPublicConfig } from "./data";
 import StyleToHead from "@/app/components/style-to-head";
+import { headers } from "next/headers";
 import "./main.scss";
 
 export default async function HomePage() {
   await i18n.init();
 
-  const [config, content] = await Promise.all([getPublicConfig(), getHomeContent(i18n.locale)]);
+  const pathname = (await headers()).get("x-sweetq-pathname") || "/";
+  const [config, content] = await Promise.all([
+    getPublicConfig(pathname), getHomeContent(i18n.locale, pathname),
+  ]);
   const now = new Date();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
   const currentTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);

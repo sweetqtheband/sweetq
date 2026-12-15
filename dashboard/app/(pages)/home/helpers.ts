@@ -1,16 +1,3 @@
-import type { Document } from "mongodb";
-
-export function selectActiveConfig(items: Document[], now: Date): Document | undefined {
-  const scheduled = items
-    .filter((item) => {
-      if (!item.from) return false;
-      const date = new Date(item.from);
-      return !Number.isNaN(date.getTime()) && date <= now;
-    })
-    .sort((a, b) => new Date(b.from).getTime() - new Date(a.from).getTime());
-  return scheduled[0] ?? items.find((item) => item.default === true);
-}
-
 export function normalizeGigDate(value: unknown): string {
   const raw = value instanceof Date && !Number.isNaN(value.getTime())
     ? value.toISOString() : String(value ?? "");

@@ -48,9 +48,12 @@ test("email details use the shared panel and ignore late responses after closing
       return Response.json({ emails: { items: [email], has_more: false, next_cursor: null }, stats: {} });
     });
     await act(async () => root.render(<GmailView translations={{
-      title: "Tracking", noEvents: "No events", loadMore: "Load more", refresh: "Refresh",
-      event_click: "Clic", event_open: "Apertura", reliability_low: "Baja",
+      title: "Tracking", stats: "Summary", noEvents: "No events", loadMore: "Load more", refresh: "Refresh",
+      event_click: "Clic", event_open: "Apertura", reliability_low: "Baja", trackedLinks: "Links", events: "Events",
     }} />));
+    assert.doesNotMatch(dom.window.document.body.textContent!, /Summary/);
+    assert.equal(dom.window.document.querySelector(".cds--data-table-header"), null);
+    assert.ok(dom.window.document.querySelector(".cds--table-toolbar"));
     const row = dom.window.document.querySelector<HTMLTableRowElement>(".gmail-dashboard__email-row")!;
     const button = row.querySelector<HTMLButtonElement>("button")!;
     await act(async () => row.cells[1].click());
@@ -78,6 +81,11 @@ test("email details use the shared panel and ignore late responses after closing
     await act(async () => button.click());
     assert.equal(button.getAttribute("aria-expanded"), "true");
     const detail = dom.window.document.getElementById("gmail-detail-email-1")!;
+    assert.equal(detail.querySelector("h3")?.textContent, "Music");
+    const cards = detail.querySelectorAll(".gmail-dashboard__statistics > .gmail-dashboard__stat");
+    assert.deepEqual([...cards].map((card) => card.querySelector("h5")?.textContent), ["Links", "Events"]);
+    assert.equal(cards[0].querySelectorAll("tbody tr").length, 1);
+    assert.equal(cards[1].querySelectorAll("tbody tr").length, 1);
     assert.match(detail.textContent!, /example\.org\/music/);
     assert.match(detail.textContent!, /Clic/);
     assert.match(detail.textContent!, /Baja/);

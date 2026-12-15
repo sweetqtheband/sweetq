@@ -72,6 +72,7 @@ const renderers = {
 
 // Main renderer
 export const renderItem = (obj: any, actions?: any) => {
+  if (typeof obj === "string") return <>{obj}</>;
   const { type } = obj;
   return typeof renderers[type] === "function" && renderers[type](obj, actions);
 };

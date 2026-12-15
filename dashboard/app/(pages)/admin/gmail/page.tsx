@@ -2,7 +2,7 @@ import i18n from "@/app/services/translate";
 import GmailView from "./view";
 
 const keys = [
-  "title", "subtitle", "loadError", "saveError", "saved", "refresh", "loading",
+  "loadError", "saveError", "saved", "refresh", "loading",
   "settings", "tracking", "globalTracking",
   "opens", "clicks", "allowedLinks", "allowedLinksHelp",
   "saveSettings", "address", "evidence", "evidenceHelp",

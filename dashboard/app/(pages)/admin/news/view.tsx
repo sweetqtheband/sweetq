@@ -2,8 +2,9 @@
 
 import ListLayout, { type ListLayoutProps } from "@/app/components/layouts/list-layout";
 import { News } from "@/app/services/news";
+import { publicationDateRenders } from "@/app/services/publication-display";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useToast } from "@/app/hooks/toast";
 import axios from "axios";
 
@@ -13,6 +14,7 @@ export default function NewsView(params: Readonly<ListLayoutProps>) {
   const { addToast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [isWaiting, setIsWaiting] = useState(false);
+  const renders = useMemo(() => publicationDateRenders(params.translations ?? {}), [params.translations]);
 
   const setIsLoadingHandler = useCallback((loading: boolean) => {
     setIsLoading(loading);
@@ -35,6 +37,7 @@ export default function NewsView(params: Readonly<ListLayoutProps>) {
     <ListLayout
       {...params}
       methods={methods}
+      renders={renders}
       onSave={onSave}
       onDelete={methods.onDelete}
       onCopy={methods.onCopy}

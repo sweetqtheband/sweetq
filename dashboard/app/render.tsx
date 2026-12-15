@@ -115,7 +115,7 @@ const renderTextInput = ({
   onInputHandler,
   onInternalStateHandler,
 }: Field) => {
-  const inputValue = formState?.[field] || value;
+  const inputValue = formState?.[field] ?? value;
   const language = fields?.options[field]?.language;
 
   const onChangeHandler = (field: string, value: string) => {
@@ -191,7 +191,7 @@ const renderTextArea = ({
   onInputHandler,
   onInternalStateHandler,
 }: Field) => {
-  const inputValue = formState?.[field] || value;
+  const inputValue = formState?.[field] ?? value;
 
   const maxCount = fields?.options[field]?.maxLength;
   const language = fields?.options[field]?.language;
@@ -341,7 +341,9 @@ const renderSelect = ({
   const itemToString = (item: Record<string, any>) => item?.text || "";
 
   const renderSelectedItem = (item: Record<string, any>) =>
-    typeof stringValue === "function" ? stringValue(item) : item.text;
+    typeof renders?.[field]?.renderSelectedItem === "function"
+      ? renders[field].renderSelectedItem(item)
+      : stringValue(item);
 
   const currentValue = internalState?.[field] || null;
 

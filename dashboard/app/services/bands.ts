@@ -23,19 +23,15 @@ const fields = {
   options: Options,
 };
 
-let options: Record<string, any>[] = [];
-
 // Get options
 const getOptions = async (params: any = {}) => {
-  params.limit = 10000;
+  const result = await Bands.getAll({ ...params, limit: 10000 });
+  if (!Array.isArray(result?.items)) throw new Error("No se han podido cargar las bandas");
   return {
-    options: [
-      ...options,
-      ...((await Bands.getAll(params, true))?.items || []).map((item: Record<string, string>) => ({
-        id: item._id,
-        value: item.name,
-      })),
-    ],
+    options: result.items.map((item: Record<string, string>) => ({
+      id: item._id,
+      value: item.name,
+    })),
   };
 };
 
