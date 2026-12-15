@@ -161,7 +161,7 @@ test("MCP discovery exposes web tools and ChatGPT file parameters", async () => 
     const tools = JSON.parse(data.slice(6)).result.tools as Array<{
       name: string; _meta?: Record<string, unknown>;
     }>;
-    for (const name of ["instagram_preview_import", "instagram_start_import"]) {
+    for (const name of ["instagram_preview_import", "instagram_start_import", "instagram_start_daily_import"]) {
       assert.deepEqual(tools.find((tool) => tool.name === name)?._meta?.["openai/fileParams"], ["followers", "following"]);
     }
   } finally {

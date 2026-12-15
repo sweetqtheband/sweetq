@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { MongoClient } from "mongodb";
+import { MongoClient, type Db } from "mongodb";
 
 process.env.NEXT_PUBLIC_AWS_REGION ||= "eu-west-1";
 const uri = process.env.MCP_TEST_MONGO_URI;
 
-test("MCP previews and runs the existing import only after confirmation", { skip: !uri }, async () => {
+test("MCP keeps manual confirmation and runs the owner-enabled daily import", { skip: !uri }, async () => {
   process.env.NODE_ENV = "development";
   delete process.env.DB_PROD;
   process.env.MONGODB_URI_DEV = uri;
@@ -48,9 +48,18 @@ test("MCP previews and runs the existing import only after confirmation", { skip
       ...input, preview_hash: preview.preview_hash, confirmed: true,
     }, download), /changed since the preview/);
     await db.collection("followings").deleteOne({ username: "changed" });
-    const result = await executeInstagramImportTool(db, "instagram_start_import", {
-      ...input, preview_hash: preview.preview_hash, confirmed: true,
-    }, download);
+    const priorDailyFlag = process.env.MCP_INSTAGRAM_DAILY_IMPORT_ENABLED;
+    process.env.MCP_INSTAGRAM_DAILY_IMPORT_ENABLED = "true";
+    const result = await (async () => {
+      try {
+        return await executeInstagramImportTool(db, "instagram_start_daily_import", {
+          ...input, preview_hash: preview.preview_hash,
+        }, download);
+      } finally {
+        if (priorDailyFlag === undefined) delete process.env.MCP_INSTAGRAM_DAILY_IMPORT_ENABLED;
+        else process.env.MCP_INSTAGRAM_DAILY_IMPORT_ENABLED = priorDailyFlag;
+      }
+    })();
     assert.ok("import_id" in result);
     let status = await executeInstagramImportTool(db, "instagram_import_status", { import_id: result.import_id }, download);
     for (let i = 0; i < 100 && status.status === "running"; i++) {
@@ -115,4 +124,42 @@ test("Instagram HTML parsing rejects incomplete and invalid files", async () => 
   assert.throws(() => parseInstagramImportHtml('<a href="https://instagram.com/a/">not a username</a>', "followers"), /invalid/);
   assert.throws(() => parseInstagramImportHtml("<h2>Not a user!</h2>", "following"), /invalid/);
   assert.throws(() => parseInstagramImportHtml("<html></html>", "following"), /empty/);
+});
+
+test("Daily import requires server opt-in, both lists, and a current preview", async () => {
+  const { executeInstagramImportTool, instagramImportTools } =
+    await import("../app/services/api/instagram/import-mcp");
+  const dailyName = "instagram_start_daily_import";
+  const dailyTool = instagramImportTools.find((tool) => tool.name === dailyName);
+  assert.ok(dailyTool);
+  assert.equal(dailyTool.destructive, true);
+  assert.deepEqual(dailyTool.fileParams, ["followers", "following"]);
+
+  const db = { collection: () => ({ distinct: async () => ["existing"] }) } as unknown as Db;
+  const input = {
+    followers: [{ file_id: "one", download_url: "https://example.test/followers" }],
+    following: [{ file_id: "two", download_url: "https://example.test/following" }],
+    preview_hash: "0".repeat(64),
+  };
+  let downloads = 0;
+  const download = async (url: string) => {
+    downloads++;
+    return Buffer.from(url.endsWith("followers")
+      ? '<a href="https://instagram.com/existing/">existing</a>'
+      : "<h2>existing</h2>");
+  };
+  const old = process.env.MCP_INSTAGRAM_DAILY_IMPORT_ENABLED;
+  try {
+    delete process.env.MCP_INSTAGRAM_DAILY_IMPORT_ENABLED;
+    await assert.rejects(executeInstagramImportTool(db, dailyName, input, download), /disabled/);
+    process.env.MCP_INSTAGRAM_DAILY_IMPORT_ENABLED = "true";
+    await assert.rejects(executeInstagramImportTool(db, dailyName, { ...input, followers: [] }, download));
+    await assert.rejects(executeInstagramImportTool(db, "instagram_start_import", input, download));
+    assert.equal(downloads, 0);
+    await assert.rejects(executeInstagramImportTool(db, dailyName, input, download), /changed since the preview/);
+    assert.equal(downloads, 2);
+  } finally {
+    if (old === undefined) delete process.env.MCP_INSTAGRAM_DAILY_IMPORT_ENABLED;
+    else process.env.MCP_INSTAGRAM_DAILY_IMPORT_ENABLED = old;
+  }
 });
