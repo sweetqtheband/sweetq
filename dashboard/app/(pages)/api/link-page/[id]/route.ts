@@ -8,6 +8,11 @@ import { validateLinkPageShortLink } from "@/app/services/api/linkPageShortLinks
 
 type Params = { params: Promise<{ id: string }> };
 
+export async function OPTIONS(req: NextRequest) {
+  const [message, params] = corsOptions(req);
+  return new Response(message, params);
+}
+
 export async function PUT(req: NextRequest, { params }: Params) {
   const [message, corsParams] = corsOptions(req);
   if (message?.error === ERRORS.CORS) return new Response(message, corsParams);
