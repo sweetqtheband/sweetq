@@ -69,7 +69,7 @@ test("short-link dashboard creates, edits and deletes links in the shared panel"
       slugTaken: "Slug already taken", invalidDestination: "Invalid destination", partialSave: "Identifier saved; destination failed.",
       clicks: "Clicks", firstClick: "First", lastClick: "Last",
       deleteConfirm: "Confirm delete", deleteWarning: "Permanently delete", cancel: "Cancel",
-      saved: "Saved", deleted: "Deleted", viewFile: "View file",
+      saved: "Saved", deleted: "Deleted", viewFile: "View link",
     };
     await act(async () => root.render(<ToastProvider><ShortLinksView translations={translations} /></ToastProvider>));
     assert.equal(dom.window.document.querySelector(".cds--data-table-header"), null);
@@ -105,7 +105,7 @@ test("short-link dashboard creates, edits and deletes links in the shared panel"
     assert.equal(linkElement.getAttribute("href"), link.shortUrl);
     assert.equal(linkElement.getAttribute("target"), "_blank");
     assert.equal(linkElement.querySelector("button"), null);
-    assert.equal(dom.window.document.getElementById(linkElement.getAttribute("aria-labelledby")!)?.textContent, "View file");
+    assert.equal(dom.window.document.getElementById(linkElement.getAttribute("aria-labelledby")!)?.textContent, "View link");
     linkElement.addEventListener("click", (event) => event.preventDefault());
     await act(async () => linkElement.click());
     assert.equal(panel.classList.contains("open"), false);
