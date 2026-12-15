@@ -1,1 +1,1 @@
-export { PUT, DELETE } from "./routes/route";
+export { OPTIONS, PUT, DELETE } from "./routes/route";

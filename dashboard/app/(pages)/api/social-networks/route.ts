@@ -8,6 +8,11 @@ import { validateSocialLogo } from "@/app/models/socialNetworks";
 const collection = "social_networks";
 const idx = "ordering";
 
+export async function OPTIONS(req: NextRequest) {
+  const [message, params] = corsOptions(req);
+  return new Response(message, params);
+}
+
 export async function GET(req: NextRequest) {
   const [message, corsParams] = corsOptions(req);
 

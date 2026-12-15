@@ -4,6 +4,11 @@ import { corsOptions, getCollection } from "@/app/services/api/_db";
 import { ERRORS } from "@/app/constants";
 import { reorderLinkPage } from "@/app/services/api/linkPage";
 
+export async function OPTIONS(req: NextRequest) {
+  const [message, params] = corsOptions(req);
+  return new Response(message, params);
+}
+
 export async function POST(req: NextRequest) {
   const [message, corsParams] = corsOptions(req);
   if (message?.error === ERRORS.CORS) return new Response(message, corsParams);

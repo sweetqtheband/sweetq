@@ -8,6 +8,11 @@ import { ERRORS } from "@/app/constants";
 import { DOCUMENT_PATH, DocumentValidationError, validateDocumentName } from "@/app/models/documents";
 import { uploadSvc } from "@/app/services/api/upload";
 
+export async function OPTIONS(req: NextRequest) {
+  const [message, params] = corsOptions(req);
+  return new Response(message, params);
+}
+
 export async function GET(req: NextRequest) {
   const [message, corsParams] = corsOptions(req);
   if (message?.error === ERRORS.CORS) return new Response(message, corsParams);

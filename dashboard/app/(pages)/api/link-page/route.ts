@@ -6,6 +6,11 @@ import { Model } from "@/app/models/linkPage";
 import { revalidatePath } from "next/cache";
 import { validateLinkPageShortLink } from "@/app/services/api/linkPageShortLinks";
 
+export async function OPTIONS(req: NextRequest) {
+  const [message, params] = corsOptions(req);
+  return new Response(message, params);
+}
+
 export async function GET(req: NextRequest) {
   const [message, corsParams] = corsOptions(req);
   if (message?.error === ERRORS.CORS) return new Response(message, corsParams);

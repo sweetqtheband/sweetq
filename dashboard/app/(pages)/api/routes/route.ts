@@ -9,6 +9,11 @@ import { validateRouteRequest } from "@/app/services/api/route-validation";
 const collection = "routes";
 const idx = "name.es";
 
+export async function OPTIONS(req: NextRequest) {
+  const [message, params] = corsOptions(req);
+  return new Response(message, params);
+}
+
 export async function GET(req: NextRequest) {
   const [message, corsParams] = corsOptions(req);
 

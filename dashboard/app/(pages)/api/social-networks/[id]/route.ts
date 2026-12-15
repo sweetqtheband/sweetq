@@ -13,6 +13,11 @@ interface Params {
   }>;
 }
 
+export async function OPTIONS(req: NextRequest) {
+  const [message, params] = corsOptions(req);
+  return new Response(message, params);
+}
+
 export async function PUT(req: NextRequest, { params }: Params) {
   const [message, corsParams] = corsOptions(req);
 

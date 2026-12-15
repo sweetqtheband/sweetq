@@ -8,6 +8,11 @@ import { PressKitDocumentError, validatePressKitDocument } from "@/app/services/
 const collection = "config";
 const idx = "name";
 
+export async function OPTIONS(req: NextRequest) {
+  const [message, params] = corsOptions(req);
+  return new Response(message, params);
+}
+
 export async function GET(req: NextRequest) {
   const [message, corsParams] = corsOptions(req);
 
@@ -26,14 +31,16 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const [message, corsParams] = corsOptions(req);
+  if (message?.error === ERRORS.CORS) return new Response(message, corsParams);
   try {
     await validatePressKitDocument(req);
     const item = await postItem({ req, collection, types, options });
     revalidatePath(`/admin/${collection}`);
     revalidatePath("/");
 
-    return Response.json({ data: item }, { status: HTTP_STATUS_CODES.OK });
+    return Response.json({ data: item }, { ...corsParams, status: HTTP_STATUS_CODES.OK });
   } catch (err: Error | any) {
-    return Response.json({ err: err?.message }, { status: err instanceof PressKitDocumentError ? 400 : HTTP_STATUS_CODES.ERROR });
+    return Response.json({ err: err?.message }, { ...corsParams, status: err instanceof PressKitDocumentError ? 400 : HTTP_STATUS_CODES.ERROR });
   }
 }
