@@ -8,7 +8,8 @@ import { USER_PROFILES } from "@/app/constants";
 const securityHeaders = {
   "content-type": "text/html; charset=utf-8",
   "cache-control": "no-store",
-  "content-security-policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  // Browsers also apply form-action to redirects after the consent submission.
+  "content-security-policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self' https://chatgpt.com; base-uri 'none'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",
   "referrer-policy": "same-origin",

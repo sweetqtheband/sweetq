@@ -43,6 +43,7 @@ export function createMcpOAuthProvider(config: McpOAuthProviderConfig): Provider
     pkce: { required: () => true },
     scopes: [MCP_OAUTH_SCOPE],
     responseTypes: ["code"],
+    expiresWithSession: () => false,
     issueRefreshToken: (_ctx, client) => client.grantTypeAllowed("refresh_token"),
     rotateRefreshToken: true,
     ttl: {

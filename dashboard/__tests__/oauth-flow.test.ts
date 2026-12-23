@@ -119,6 +119,7 @@ test("OAuth discovery, login, PKCE exchange and MCP authorization", async () => 
   assert.match(loginHtml, /href="\/api\/oauth\/styles"/);
   assert.match(loginHtml, /name="username"/);
   assert.match(loginHtml, /name="password"/);
+  assert.match(loginHtml, /Iniciar sesión/);
   const styles = await oauthStyles();
   assert.equal(styles.status, 200);
   const css = await styles.text();
@@ -169,33 +170,32 @@ test("OAuth discovery, login, PKCE exchange and MCP authorization", async () => 
   let resumed = await resumeAuthorization(new Request(location, { headers: { cookie: cookieHeader() } }));
   assert.equal(resumed.status, 303, await resumed.clone().text());
   saveCookies(resumed);
+  location = new URL(resumed.headers.get("location")!, "https://example.test").toString();
+  assert.match(new URL(location).pathname, /^\/api\/oauth\/interaction\//);
+  const firstConsentPage = await interactionHandler(new Request(location, { headers: { cookie: cookieHeader() } }));
+  assert.equal(firstConsentPage.status, 200);
+  assert.match(firstConsentPage.headers.get("content-security-policy") ?? "", /form-action 'self' https:\/\/chatgpt\.com(?:;|$)/);
+  const firstConsentHtml = await firstConsentPage.text();
+  assert.match(firstConsentHtml, /Autorizar/);
+  assert.match(firstConsentHtml, /modificaciones de datos de Instagram/);
+  assert.match(firstConsentHtml, /seguimiento de correo/);
+  const firstConsent = await interactionHandler(new Request(location, {
+    method: "POST",
+    headers: {
+      cookie: cookieHeader(), origin: "https://example.test",
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: "",
+  }));
+  assert.equal(firstConsent.status, 303, await firstConsent.clone().text());
+  saveCookies(firstConsent);
+  resumed = await resumeAuthorization(new Request(
+    new URL(firstConsent.headers.get("location")!, "https://example.test"),
+    { headers: { cookie: cookieHeader() } },
+  ));
+  assert.equal(resumed.status, 303, await resumed.clone().text());
   saveCookies(resumed);
   location = new URL(resumed.headers.get("location")!, "https://example.test").toString();
-  if (new URL(location).pathname.startsWith("/api/oauth/interaction/")) {
-    const consentPage = await interactionHandler(new Request(location, { headers: { cookie: cookieHeader() } }));
-    assert.equal(consentPage.status, 200);
-    const consentHtml = await consentPage.text();
-    assert.match(consentHtml, /href="\/login\.css"/);
-    assert.match(consentHtml, /Autorizar/);
-    assert.match(consentHtml, /modificaciones de datos de Instagram/);
-    assert.match(consentHtml, /seguimiento de correo/);
-    const consent = await interactionHandler(new Request(location, {
-      method: "POST",
-      headers: {
-        cookie: cookieHeader(), origin: "https://example.test",
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      body: "",
-    }));
-    assert.equal(consent.status, 303, await consent.clone().text());
-    saveCookies(consent);
-    resumed = await resumeAuthorization(new Request(
-      new URL(consent.headers.get("location")!, "https://example.test"),
-      { headers: { cookie: cookieHeader() } },
-    ));
-    assert.equal(resumed.status, 303, await resumed.clone().text());
-    location = new URL(resumed.headers.get("location")!, "https://example.test").toString();
-  }
   const redirect = new URL(location);
   if (redirect.origin === "https://example.test") {
     const next = await interactionHandler(new Request(location, { headers: { cookie: cookieHeader() } }));
@@ -227,12 +227,7 @@ test("OAuth discovery, login, PKCE exchange and MCP authorization", async () => 
   assert.equal(invalidExchange.status, 400);
   assert.equal((await invalidExchange.json()).error, "invalid_grant");
   const { getOAuthProvider, verifyOAuthAccessToken } = await import("../app/services/api/oauth/runtime");
-  const storedCode = await getOAuthProvider().AuthorizationCode.find(code);
-  assert.ok(storedCode);
   const issuerHash = createHash("sha256").update("https://example.test").digest("hex").slice(0, 24);
-  await db.collection<{ _id: string; payload: { consumed?: number | null } }>(
-    `mcp_oauth_${issuerHash}_AuthorizationCode`,
-  ).updateOne({ _id: storedCode.jti }, { $set: { "payload.consumed": null } });
   tokenBody.set("client_assertion", jwt.sign({}, clientKeys.privateKey, {
     algorithm: "RS256", keyid: "test-client-key",
     issuer: "https://chatgpt.com/oauth/client.json", subject: "https://chatgpt.com/oauth/client.json",
@@ -254,6 +249,38 @@ test("OAuth discovery, login, PKCE exchange and MCP authorization", async () => 
   const savedGrant = await getOAuthProvider().Grant.find(savedRefreshToken.grantId);
   assert.ok(savedGrant?.exp);
   assert.ok(savedGrant.exp - Math.floor(Date.now() / 1000) >= 179 * 24 * 3600);
+  const consentQuery = new URLSearchParams(query);
+  consentQuery.set("prompt", "consent");
+  const consentStart = await oauthHandler(new Request(`https://example.test/api/oauth/authorize?${consentQuery}`, {
+    headers: { cookie: cookieHeader() },
+  }));
+  assert.equal(consentStart.status, 303, await consentStart.clone().text());
+  saveCookies(consentStart);
+  const consentLocation = new URL(consentStart.headers.get("location")!, "https://example.test");
+  const consentPage = await interactionHandler(new Request(consentLocation, { headers: { cookie: cookieHeader() } }));
+  assert.equal(consentPage.status, 200);
+  const consentHtml = await consentPage.text();
+  assert.match(consentHtml, /Autorizar/);
+  assert.doesNotMatch(consentHtml, /name="password"/);
+  const consent = await interactionHandler(new Request(consentLocation, {
+    method: "POST",
+    headers: {
+      cookie: cookieHeader(), origin: "https://example.test",
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: "",
+  }));
+  assert.equal(consent.status, 303, await consent.clone().text());
+  saveCookies(consent);
+  const consentResume = await resumeAuthorization(new Request(
+    new URL(consent.headers.get("location")!, "https://example.test"),
+    { headers: { cookie: cookieHeader() } },
+  ));
+  assert.equal(consentResume.status, 303, await consentResume.clone().text());
+  assert.equal(new URL(consentResume.headers.get("location")!).origin, "https://chatgpt.com");
+  assert.equal(await verifyOAuthAccessToken(accessToken), true, "renewed consent must not invalidate existing tokens");
+  await db.collection(`mcp_oauth_${issuerHash}_Session`).deleteMany({});
+  assert.equal(await verifyOAuthAccessToken(accessToken), true, "access token must survive browser session expiry");
   const authorized = await mcp(new Request("https://example.test/api/mcp", {
     method: "POST",
     headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" },

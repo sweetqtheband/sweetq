@@ -425,10 +425,13 @@ incorporar seguimiento de correo.
 Los nuevos tokens OAuth de acceso duran 31 días. Cuando el cliente admita
 `refresh_token`, el servidor entrega un token de renovación que dura 90 días
 y rota al utilizarse; la concesión tiene un límite de 180 días desde su
-creación. La renovación depende de que el cliente la solicite; las consultas
-al MCP no prolongan por sí solas la vida del token. Los tokens ya emitidos
-conservan su caducidad original. El bearer token `MCP_READ_TOKEN` no tiene
-caducidad automática: se revoca cambiando o eliminando el secreto.
+creación. Los nuevos tokens no dependen de la sesión del navegador y no se
+revocan al cerrar dicha sesión. La renovación depende de que el cliente la
+solicite; las consultas al MCP no prolongan por sí solas la vida del token.
+Los tokens ya emitidos conservan su caducidad y vinculación a la sesión
+originales, por lo que habrá que volver a autorizar para obtener los nuevos.
+El bearer token `MCP_READ_TOKEN` no tiene caducidad automática: se revoca
+cambiando o eliminando el secreto.
 
 Estos plazos más largos aumentan el impacto de una filtración. Protege las
 credenciales y revócalas si se comprometen; puede requerirse volver a

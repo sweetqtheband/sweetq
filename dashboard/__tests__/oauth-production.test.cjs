@@ -91,15 +91,14 @@ test("production Next exchanges an OAuth code and authorizes MCP", async () => {
     response = await request(location(response));
     assert.equal(response.status, 303);
     url = location(response);
-    if (url.pathname.startsWith("/api/oauth/interaction/")) {
-      response = await request(url, {
-        method: "POST", headers: { origin: issuer, "content-type": "application/x-www-form-urlencoded" }, body: "",
-      });
-      assert.equal(response.status, 303);
-      response = await request(location(response));
-      assert.equal(response.status, 303);
-      url = location(response);
-    }
+    assert.match(url.pathname, /^\/api\/oauth\/interaction\//);
+    response = await request(url, {
+      method: "POST", headers: { origin: issuer, "content-type": "application/x-www-form-urlencoded" }, body: "",
+    });
+    assert.equal(response.status, 303);
+    response = await request(location(response));
+    assert.equal(response.status, 303);
+    url = location(response);
     assert.equal(url.origin, "https://chatgpt.com");
     assert.equal(url.searchParams.get("state"), "test-state");
     const code = url.searchParams.get("code");
@@ -122,6 +121,8 @@ test("production Next exchanges an OAuth code and authorizes MCP", async () => {
     const tokens = await response.json();
     assert.ok(tokens.access_token);
     assert.ok(tokens.id_token);
+    assert.ok(tokens.refresh_token);
+    assert.equal(tokens.expires_in, 31 * 24 * 3600);
     response = await request("/api/mcp", {
       method: "POST",
       headers: { authorization: `Bearer ${tokens.access_token}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
